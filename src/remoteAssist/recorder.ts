@@ -19,7 +19,9 @@ export function startRecorder(emit: (event: unknown) => void, mask: readonly str
     recordCanvas: false,
     collectFonts: false,
     inlineImages: false,
-    sampling: { mousemove: 50, scroll: 100, input: "last" },
+    // rrweb drops the moves that follow a kept one within `mousemove` ms, the last one included, so the agent's
+    // pointer would stop short of the customer's: keep every move, and send them every 100 ms (500 by default).
+    sampling: { mousemove: 0, mousemoveCallback: 100, scroll: 100, input: "last" },
   });
   if (!stop) {
     throw new AgoError("The page could not be recorded.", "remote_assist_live_view_unavailable");
