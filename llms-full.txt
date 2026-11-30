@@ -3220,6 +3220,24 @@ goes on without the call. A call ends with the session.
   connection cannot be made (a network that blocks the relay), the agent is
   told the call failed.
 
+### Recorded sessions
+
+A workspace can record its remote-assistance sessions so its support team can
+replay them later. Your page is only recorded when you allow it, next to the
+live view:
+
+```ts
+remoteAssist: { liveView: true, recording: true },
+```
+
+- Nothing is recorded unless the workspace turned recording on in AGO. With
+  `recording` off, or without `liveView`, the session runs as before.
+- When a session is recorded, the consent prompt says so before the visitor
+  accepts, and the banner shows "Recorded" for the whole session.
+- The recording is the live view: the same fields are left out (see
+  [Live view](#live-view)). Text the visitor types in other fields is part of
+  it. Voice calls are never recorded.
+
 ### Your own consent prompt
 
 The SDK renders the consent prompt, the banner and the approval prompt with
@@ -3256,6 +3274,9 @@ function RemoteAssistBar() {
   return null;
 }
 ```
+
+`session.recording` is `true` when the session is recorded: with `ui: false`,
+tell the visitor before they accept.
 
 For voice calls, the hook also returns `call` (`status` is `"ringing"`,
 `"connecting"` or `"connected"`, and `muted`) with `acceptCall`, `declineCall`,

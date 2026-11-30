@@ -45,6 +45,13 @@ export interface RemoteAssistOptions {
    */
   voice?: boolean;
   /**
+   * Let a workspace that records its remote-assistance sessions keep this
+   * page's live view, so its support agents can replay the session later.
+   * Needs `liveView`. The visitor is told before accepting and while the
+   * session runs. Off by default.
+   */
+  recording?: boolean;
+  /**
    * Render the SDK's consent prompt, session banner and approval prompt.
    * Default `true`. Set `false` when your app renders its own UI from the
    * `remoteAssist:*` events (or `useRemoteAssist()`).
@@ -70,6 +77,12 @@ export interface RemoteAssistSession {
   liveView: boolean;
   /** Whether this page takes voice calls from the agent. */
   voice: boolean;
+  /**
+   * Whether this session's live view is recorded: the workspace asks for it
+   * and this page allows it. A custom UI must tell the visitor before they
+   * accept.
+   */
+  recording: boolean;
 }
 
 /** Where the voice call of a session stands, as the visitor sees it. */

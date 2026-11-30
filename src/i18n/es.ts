@@ -130,6 +130,8 @@ export default {
     "canAct": "Realizar acciones por ti en esta aplicación",
     "canScreenshot": "Hacer capturas de pantalla de esta página",
     "canWatchLive": "Ver esta página en directo y hacer clic en ella por ti",
+    "recorded": "Esta sesión se graba para que el equipo de soporte pueda revisarla.",
+    "bannerRecorded": "Grabada",
     "requestFootnote": "Puedes detenerlo en cualquier momento.",
     "accept": "Aceptar",
     "decline": "Rechazar",
