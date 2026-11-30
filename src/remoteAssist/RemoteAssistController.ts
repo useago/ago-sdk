@@ -55,6 +55,8 @@ interface RawSession {
   agent_name?: string | null;
   requested_at?: string | null;
   expires_at?: string | null;
+  /** The workspace records the sessions of pages that allow it. */
+  recording?: boolean;
   call?: RawCall | null;
 }
 
@@ -125,6 +127,7 @@ interface ResolvedOptions {
   screenshot: RemoteAssistScreenshotOptions | null;
   liveView: RemoteAssistLiveViewOptions | null;
   voice: boolean;
+  recording: boolean;
   ui: boolean;
 }
 
@@ -136,13 +139,16 @@ function optIn<T extends object>(value: boolean | T | undefined): T | Record<str
 export function resolveRemoteAssistOptions(
   value: boolean | RemoteAssistOptions | undefined,
 ): ResolvedOptions {
-  if (!value) return { enabled: false, screenshot: null, liveView: null, voice: false, ui: true };
+  if (!value) {
+    return { enabled: false, screenshot: null, liveView: null, voice: false, recording: false, ui: true };
+  }
   const options = value === true ? {} : value;
   return {
     enabled: true,
     screenshot: optIn(options.screenshot),
     liveView: optIn(options.liveView),
     voice: options.voice === true,
+    recording: options.recording === true,
     ui: options.ui !== false,
   };
 }
@@ -548,6 +554,7 @@ export class RemoteAssistController {
       screenshot: !!this.options.screenshot,
       liveView: this.liveViewAllowed(),
       voice: this.voiceAllowed(),
+      recording: raw.recording === true && this.options.recording && this.liveViewAllowed(),
     };
   }
 
@@ -811,6 +818,8 @@ export class RemoteAssistController {
       screenshot: !!this.options.screenshot,
       live_view: this.liveViewAllowed() && (!this.session || this.liveOff !== this.session.id),
       voice: this.voiceAllowed(),
+      // Read by the server when the visitor accepts: the prompt they accepted announced it.
+      recording: this.session?.recording === true,
       page: {
         url: hasWindow ? pageUrl(window.location) : "",
         title: typeof document !== "undefined" ? document.title : "",

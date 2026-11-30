@@ -58,6 +58,7 @@ function setup(
       status: string;
       agent_name?: string | null;
       expires_at?: string | null;
+      recording?: boolean;
       call?: { id: string; status: string } | null;
     },
     queue: [] as RemoteAssistCommand[][],
@@ -565,6 +566,24 @@ describe("RemoteAssistController live view", () => {
     document.body.innerHTML = "";
   });
 
+  it("announces a recording only when the workspace records and the page allows it with its live view", async () => {
+    const accepted = async (config: RemoteAssistOptions, recording: boolean) => {
+      const t = setup({ config });
+      t.server.session = { id: "s1", status: "requested", agent_name: "Jane", recording };
+      await t.controller.refresh("conv-1");
+      const told = t.controller.getSnapshot().session?.recording;
+      await t.controller.accept();
+      await flush();
+      const sent = (t.requests.find((r) => r.path.endsWith("/accept"))!.body as { recording: boolean }).recording;
+      return [told, sent];
+    };
+
+    expect(await accepted({ ...LIVE, recording: true }, true)).toEqual([true, true]);
+    expect(await accepted({ ...LIVE, recording: true }, false)).toEqual([false, false]);
+    expect(await accepted(LIVE, true)).toEqual([false, false]);
+    expect(await accepted({ ui: false, recording: true }, true)).toEqual([false, false]);
+  });
+
   function clickCommand(id: string, node: number, expectPreview: unknown): RemoteAssistCommand {
     const fn = (expectPreview as { function?: string })?.function ?? null;
     return { id, seq: 1, kind: "click", function: fn, arguments: { node, expect: expectPreview } };
@@ -803,7 +822,7 @@ describe("remote-assistance consent prompt", () => {
         state: "requested",
         session: {
           id: `s-${liveView}`, conversationId: "c", status: "requested", agentName: null,
-          requestedAt: null, expiresAt: null, screenshot: false, liveView, voice: false,
+          requestedAt: null, expiresAt: null, screenshot: false, liveView, voice: false, recording: liveView,
         },
         pendingApproval: null,
         accepting: false,
@@ -813,7 +832,9 @@ describe("remote-assistance consent prompt", () => {
     };
     try {
       expect(prompt(true)).toContain(labels.canWatchLive);
+      expect(prompt(true)).toContain(labels.recorded);
       expect(prompt(false)).not.toContain(labels.canWatchLive);
+      expect(prompt(false)).not.toContain(labels.recorded);
     } finally {
       ui.destroy();
     }
@@ -937,7 +958,7 @@ describe("remote-assistance call UI", () => {
     const ui = createRemoteAssistUi(actions, labels);
     const session = {
       id: "s1", conversationId: "c", status: "active" as const, agentName: "Jane",
-      requestedAt: null, expiresAt: null, screenshot: false, liveView: false, voice: true,
+      requestedAt: null, expiresAt: null, screenshot: false, liveView: false, voice: true, recording: false,
     };
     const render = (call: { status: "ringing" | "connected"; muted: boolean }) =>
       ui.render({ state: "active", session, pendingApproval: null, accepting: false, call: { id: "call-1", sessionId: "s1", ...call } });

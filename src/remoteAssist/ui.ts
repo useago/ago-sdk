@@ -11,6 +11,8 @@ export interface RemoteAssistLabels {
   canAct: string;
   canScreenshot: string;
   canWatchLive: string;
+  recorded: string;
+  bannerRecorded: string;
   requestFootnote: string;
   accept: string;
   decline: string;
@@ -169,6 +171,7 @@ export function createRemoteAssistUi(
     if (session.voice) items.push(labels.canTalk);
     for (const item of items) list.appendChild(el("li", { margin: "2px 0" }, item));
     body.appendChild(list);
+    if (session.recording) body.appendChild(el("p", { margin: "0 0 8px" }, labels.recorded));
     body.appendChild(el("p", { margin: "0", color: MUTED, "font-size": "13px" }, labels.requestFootnote));
     const accept = button(labels.accept, true, () => handlers.accept());
     const decline = button(labels.decline, false, () => handlers.decline());
@@ -286,7 +289,8 @@ export function createRemoteAssistUi(
       : call.status === "connecting"
         ? labels.callConnecting
         : withName(labels.callBanner, labels.callBannerAnonymous, session.agentName);
-    const text = el("span", { "min-width": "0", "overflow-wrap": "break-word" }, message);
+    const text = el("span", { "min-width": "0", "overflow-wrap": "break-word" },
+      session.recording ? `${message} · ${labels.bannerRecorded}` : message);
     text.setAttribute("role", "status");
     // The message keeps a readable width; the buttons wrap below it rather than squeezing it.
     const label = el("span", { display: "flex", "align-items": "center", gap: "12px", flex: "1 1 10em", "min-width": "0" });
@@ -314,7 +318,7 @@ export function createRemoteAssistUi(
           : snapshot.state === "requested" && snapshot.session
             ? `prompt:${snapshot.session.id}:${snapshot.accepting}`
             : snapshot.state === "active" && snapshot.session
-              ? `banner:${snapshot.session.id}:${snapshot.session.agentName ?? ""}:${call?.status ?? ""}:${!!call?.muted}`
+              ? `banner:${snapshot.session.id}:${snapshot.session.agentName ?? ""}:${snapshot.session.recording}:${call?.status ?? ""}:${!!call?.muted}`
               : null;
       if (key === shown) return;
       const wasDialog = ["prompt:", "approval:", "call:"].some((prefix) => shown?.startsWith(prefix));

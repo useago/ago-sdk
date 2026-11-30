@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-11-30
+
+### Added
+
+- **Recorded sessions** for remote assistance (`remoteAssist.recording`, off by default). When the AGO workspace records its sessions and the page allows it next to `liveView`, the live view is kept so the support team can replay the session. The consent prompt says so before the visitor accepts and the banner shows "Recorded". `RemoteAssistSession.recording` tells a custom UI to announce it. Labels in six languages. Needs an AGO backend with session recording; older backends never record.
+
 ## [1.18.0] - 2026-11-28
 
 ### Added
