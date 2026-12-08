@@ -54,6 +54,7 @@ import {
 } from "./renderToolCall";
 import {
   mergeToolCallFormLabels,
+  toolProgressFor,
   type ToolCallFormLabels,
 } from "./toolCallLabels";
 import {
@@ -1496,6 +1497,7 @@ export function mountChatWidget(
       labels,
       actionsRow: buildFeedback(message),
       renderToolCall,
+      toolCallLabels,
     });
   }
 
@@ -1568,6 +1570,7 @@ export function mountChatWidget(
       // Built here, not inside renderMessage: the row is bound to state this
       // closure owns, and the view builders must stay free of it.
       feedbackRow: buildFeedback(messages[index]),
+      toolCallLabels,
     };
   }
 
@@ -1837,10 +1840,12 @@ export function mountChatWidget(
 
   // A tool call lands mid-stream: attach it to the bubble being written so a
   // ticket form shows up the moment the agent opens it, not at the end of the
-  // turn. The final message carries the same call (same id), so the cached
-  // form node is reused rather than rebuilt.
+  // turn, and a long-running tool (image generation) shows its progress line
+  // while it works. The final message carries the same call (same id), so the
+  // cached form node is reused rather than rebuilt.
   const onToolCall = (call: ToolCallData): void => {
-    if (call.type !== "form") return;
+    const showsProgress = !!toolProgressFor(call.toolType);
+    if (call.type !== "form" && !showsProgress) return;
     const target =
       lastInProgressAssistant() ??
       [...messages].reverse().find((m) => m.role === "assistant");

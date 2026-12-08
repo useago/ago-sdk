@@ -50,6 +50,7 @@ export default {
     "formPending": "Please complete the form above to continue the conversation",
     "ticketCreatedBlocked": "A ticket has been created for this conversation.\n Please create a new conversation to continue.",
     "newConversation": "New conversation",
+    "generatingImage": "Creating the image…",
     "notAllowed": "You are not allowed to create a ticket.",
     "genericFormComingSoon": "Generic form rendering (Coming soon)",
     "unknownToolCall": "Unknown tool call type: {type}",

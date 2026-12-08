@@ -50,6 +50,7 @@ export default {
     "formPending": "Compili il modulo qui sopra per continuare la conversazione",
     "ticketCreatedBlocked": "È stato creato un ticket per questa conversazione.\n Crei una nuova conversazione per continuare.",
     "newConversation": "Nuova conversazione",
+    "generatingImage": "Creazione dell'immagine…",
     "notAllowed": "Non è autorizzato a creare un ticket.",
     "genericFormComingSoon": "Modulo generico (Prossimamente)",
     "unknownToolCall": "Tipo di strumento sconosciuto: {type}",

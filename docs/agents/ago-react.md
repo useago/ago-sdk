@@ -81,6 +81,8 @@ Common props: `title`, `welcomeMessage`, `placeholder`, `allowFiles`, `allowStop
 widget renders them as clickable buttons (clicking sends the reply by default).
 While the agent answers, the send button becomes a **Stop** button that
 interrupts the turn (`allowStop`, default `true`; pass `false` to disable it).
+With `allowFiles` the visitor can send a photo; an image the agent creates from
+it (image generation tool) shows large in the answer.
 
 `ChatWidget` is a high-level component. For a custom interface, use `useChat`.
 

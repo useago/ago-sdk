@@ -1,3 +1,4 @@
+import type { AgoMessage, ToolCallData } from "../client/types";
 import en from "../i18n/en";
 import { withOverrides } from "../i18n";
 
@@ -60,6 +61,8 @@ export interface ToolCallFormLabels {
   formPending: string;
   ticketCreatedBlocked: string;
   newConversation: string;
+  /** Shown in the answer while the image generation tool runs. */
+  generatingImage: string;
 }
 
 export const DEFAULT_TOOL_CALL_FORM_LABELS: ToolCallFormLabels = en.form;
@@ -74,4 +77,61 @@ export function mergeToolCallFormLabels(
 export function formatFormTemplate(template: string, values: Record<string, string>): string {
   return template.replace(/(?<!\{)\{(\w+)\}(?!\})/g, (match, key: string) =>
     Object.prototype.hasOwnProperty.call(values, key) ? values[key] : match);
+}
+
+/**
+ * Server tools that show a progress line in the answer while they run, keyed
+ * by `tool_type`. `label` names the line's wording in {@link ToolCallFormLabels};
+ * `preview: "image"` adds a placeholder the size of the image to come.
+ */
+export const TOOL_PROGRESS: Readonly<
+  Record<string, { label: keyof ToolCallFormLabels; preview?: "image" }>
+> = {
+  ago_image_generation: { label: "generatingImage", preview: "image" },
+};
+
+/** The {@link TOOL_PROGRESS} entry of a tool type, or undefined. */
+export function toolProgressFor(
+  toolType: string | null | undefined,
+): (typeof TOOL_PROGRESS)[string] | undefined {
+  return toolType && Object.prototype.hasOwnProperty.call(TOOL_PROGRESS, toolType)
+    ? TOOL_PROGRESS[toolType]
+    : undefined;
+}
+
+/** Tool statuses after which a tool no longer runs (the backend sends lowercase). */
+const FINISHED_TOOL_STATUSES = new Set([
+  "done",
+  "completed",
+  "error",
+  "rejected",
+  "canceled",
+  "cancelled",
+]);
+
+/** A running tool of {@link TOOL_PROGRESS}, as {@link runningToolProgress} reports it. */
+export interface RunningToolProgress {
+  toolCall: ToolCallData;
+  /** Key of the wording in {@link ToolCallFormLabels}. */
+  label: keyof ToolCallFormLabels;
+  preview?: "image";
+}
+
+/**
+ * The tool of {@link TOOL_PROGRESS} still running in an answer that is still
+ * being written, or null. The progress goes away once the tool finishes or
+ * fails, and once the answer ends (a stopped or failed turn never leaves it).
+ */
+export function runningToolProgress(message: AgoMessage): RunningToolProgress | null {
+  if (message.role !== "assistant") return null;
+  if (message.status !== "IN_PROGRESS" && message.status !== "WAITING_CLIENT") return null;
+  const calls = message.toolCalls ?? [];
+  for (let i = calls.length - 1; i >= 0; i--) {
+    const call = calls[i];
+    const progress = toolProgressFor(call.toolType);
+    if (!progress) continue;
+    if (FINISHED_TOOL_STATUSES.has(String(call.status).toLowerCase())) continue;
+    return { toolCall: call, ...progress };
+  }
+  return null;
 }

@@ -121,11 +121,17 @@ export class ChatComponent implements OnDestroy {
 | `chunks$` | `{ content, conversationId, messageId }` for each streamed token |
 | `messages$` | the final `AgoMessage` on completion |
 | `errors$` | `{ error, conversationId?, messageId? }` |
+| `toolCalls$` | `ToolCallData` as a tool of the answer starts and finishes |
 
 Each `subscribe()` returns an object with `unsubscribe()`. They're the
 Observable equivalents of the client's `message:start`, `message:chunk`,
-`message:complete` and `message:error` events. For any other event, use
-`ago.on(event, handler)` / `ago.off(event, handler)`.
+`message:complete`, `message:error` and `toolCall:received` events. For any
+other event, use `ago.on(event, handler)` / `ago.off(event, handler)`.
+
+An image the agent creates is on the answer's `attachments` in `messages$`.
+`toolCalls$` reports the image generation tool (`toolType:
+"ago_image_generation"`) as it finishes. See
+[Images and files in answers](../general/core.md#images-and-files-in-answers).
 
 ---
 

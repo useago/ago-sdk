@@ -290,7 +290,11 @@ export interface AgoMessage {
   sources?: AgoSource[];
   toolCalls?: ToolCallData[];
   followUpReplies?: string[];
-  /** Uploaded files on this message (usually the user's). */
+  /**
+   * Files on this message: the user's uploads, or files a tool attached to the
+   * answer (a generated image, for example). On an answer they arrive with the
+   * stream's final frame and on every conversation load.
+   */
   attachments?: AgoAttachment[];
   /**
    * True when the backend flagged this message as hidden (e.g. an
@@ -776,6 +780,13 @@ export interface SSEChunkData {
   handoff?: RawHandoff | null;
   /** The visitor wrote while a human owns the conversation: no AI answer follows. */
   handoff_paused?: boolean;
+  /**
+   * Files a tool attached to the answer (a generated image, for example). Sent
+   * on the final `status: "DONE"` frame, and only when the answer has some.
+   */
+  attachments?: Array<Record<string, unknown>>;
+  /** Run state of a background agent. Its frames never update the answer being streamed. */
+  background_agent?: unknown;
 }
 
 /** Handoff state as the backend serializes it. */

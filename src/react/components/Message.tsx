@@ -6,6 +6,13 @@ import {
   safeAttachmentUrl,
 } from "../../utils/attachments";
 import { markerText } from "../../widget/handoffView";
+import {
+  AGENT_BUBBLE_BACKGROUND,
+  ANSWER_IMAGE_MAX_HEIGHT,
+  BORDER_COLOR,
+  MUTED_TEXT_COLOR,
+} from "../../widget/styles";
+import { runningToolProgress } from "../../widget/toolCallLabels";
 import { useUiCatalog } from "../hooks/useUiCatalog";
 import { Markdown } from "./Markdown";
 
@@ -16,10 +23,11 @@ import { Markdown } from "./Markdown";
  * embedded inline as an `<img>`; everything else (and any unverified or spoofed
  * type) renders as a download link, never embedded. See `utils/attachments`.
  */
-const AttachmentCard: React.FC<{ attachment: AgoAttachment; isUser: boolean }> = ({
-  attachment,
-  isUser,
-}) => {
+const AttachmentCard: React.FC<{
+  attachment: AgoAttachment;
+  /** An image on an answer is its content (a generated image): shown large. */
+  large?: boolean;
+}> = ({ attachment, large = false }) => {
   const href = safeAttachmentUrl(attachment.url);
 
   if (canInlineImage(attachment)) {
@@ -28,20 +36,39 @@ const AttachmentCard: React.FC<{ attachment: AgoAttachment; isUser: boolean }> =
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        style={{ display: "inline-block", textDecoration: "none" }}
+        className="ago-message__image-link"
+        style={{
+          display: large ? "block" : "inline-block",
+          maxWidth: "100%",
+          textDecoration: "none",
+        }}
       >
         <img
           src={href}
           alt={attachment.name}
           loading="lazy"
-          style={{
-            maxWidth: "180px",
-            maxHeight: "160px",
-            objectFit: "cover",
-            borderRadius: "10px",
-            border: "1px solid #dee3e8",
-            display: "block",
-          }}
+          className="ago-message__image"
+          style={
+            large
+              ? {
+                  maxWidth: "100%",
+                  maxHeight: ANSWER_IMAGE_MAX_HEIGHT,
+                  width: "auto",
+                  height: "auto",
+                  objectFit: "contain",
+                  borderRadius: "10px",
+                  border: `1px solid ${BORDER_COLOR}`,
+                  display: "block",
+                }
+              : {
+                  maxWidth: "180px",
+                  maxHeight: "160px",
+                  objectFit: "cover",
+                  borderRadius: "10px",
+                  border: "1px solid #dee3e8",
+                  display: "block",
+                }
+          }
         />
       </a>
     );
@@ -79,21 +106,110 @@ const AttachmentCard: React.FC<{ attachment: AgoAttachment; isUser: boolean }> =
     padding: "8px 12px",
     borderRadius: "10px",
     border: "1px solid #dee3e8",
-    backgroundColor: isUser ? "rgba(255,255,255,0.12)" : "#fff",
-    color: isUser ? "#fff" : "#30373e",
+    // The chip sits on the messages area, outside the colored bubble, for the
+    // user too: white text there was unreadable.
+    backgroundColor: "#fff",
+    color: "#30373e",
     fontSize: "13px",
     textDecoration: "none",
     maxWidth: "220px",
   };
 
   return href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer" style={cardStyle}>
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="ago-message__file"
+      style={cardStyle}
+    >
       {inner}
     </a>
   ) : (
-    <div style={cardStyle}>{inner}</div>
+    <div className="ago-message__file" style={cardStyle}>
+      {inner}
+    </div>
   );
 };
+
+const Attachments: React.FC<{
+  attachments: AgoAttachment[];
+  isUser: boolean;
+  large?: boolean;
+}> = ({ attachments, isUser, large = false }) => (
+  <div
+    className="ago-message__attachments"
+    style={{
+      display: "flex",
+      flexWrap: "wrap",
+      gap: large ? "8px" : "6px",
+      marginBottom: large ? 0 : "6px",
+      marginTop: large ? "8px" : 0,
+      justifyContent: isUser ? "flex-end" : "flex-start",
+      maxWidth: large ? "100%" : "75%",
+    }}
+  >
+    {attachments.map((attachment) => (
+      <AttachmentCard
+        key={attachment.id}
+        attachment={attachment}
+        large={large}
+      />
+    ))}
+  </div>
+);
+
+/**
+ * What a long-running tool shows while it works: "Creating the image…" and,
+ * for an image, a pulsing placeholder in its place.
+ */
+const ToolProgress: React.FC<{ label: string; preview?: "image" }> = ({
+  label,
+  preview,
+}) => (
+  <div
+    className="ago-message__tool-progress"
+    role="status"
+    aria-live="polite"
+    style={{
+      display: "flex",
+      flexDirection: "column",
+      gap: "8px",
+      margin: "4px 0 8px",
+      width: "100%",
+    }}
+  >
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: "8px",
+        fontSize: "14px",
+        color: MUTED_TEXT_COLOR,
+      }}
+    >
+      <StreamingDots />
+      <span>{label}</span>
+    </div>
+    {preview === "image" && (
+      <div
+        className="ago-message__image-skeleton"
+        aria-hidden
+        style={{
+          width: "100%",
+          maxWidth: "320px",
+          aspectRatio: "4 / 3",
+          borderRadius: "10px",
+          border: `1px solid ${BORDER_COLOR}`,
+          backgroundColor: AGENT_BUBBLE_BACKGROUND,
+          animation: "ago-skeleton-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+        }}
+      >
+        <style>{`@keyframes ago-skeleton-pulse { 50% { opacity: 0.5; } }`}</style>
+      </div>
+    )}
+  </div>
+);
 
 const SourceCard: React.FC<{
   source: { id: string; title: string; url?: string };
@@ -273,6 +389,10 @@ export const Message: React.FC<MessageProps> = ({
   // WAITING_CLIENT = paused on client function results mid-turn: still streaming
   // from the user's point of view (the SDK resumes the same message).
   const isStreaming = message.status === "IN_PROGRESS" || message.status === "WAITING_CLIENT";
+  // A long-running tool (image generation) says what it is doing, in place of
+  // the dots until the answer text starts.
+  const toolProgress = isUser ? null : runningToolProgress(message);
+  const hasAttachments = !!message.attachments && message.attachments.length > 0;
 
   return (
     <div
@@ -322,33 +442,22 @@ export const Message: React.FC<MessageProps> = ({
         </div>
       )}
 
-      {/* Attachments (uploaded files), above the message bubble */}
-      {message.attachments && message.attachments.length > 0 && (
-        <div
-          className="ago-message__attachments"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "6px",
-            marginBottom: "6px",
-            justifyContent: isUser ? "flex-end" : "flex-start",
-            maxWidth: "75%",
-          }}
-        >
-          {message.attachments.map((attachment) => (
-            <AttachmentCard
-              key={attachment.id}
-              attachment={attachment}
-              isUser={isUser}
-            />
-          ))}
-        </div>
+      {/* The user's uploads, above their bubble */}
+      {isUser && hasAttachments && (
+        <Attachments attachments={message.attachments!} isUser />
+      )}
+
+      {toolProgress && (
+        <ToolProgress
+          label={catalog.form[toolProgress.label]}
+          preview={toolProgress.preview}
+        />
       )}
 
       {/* Message bubble — hidden for an attachment-only message (no empty box),
           and for a not-yet-written answer when the caller is already showing
           what the agent is doing somewhere else (no dots next to that row). */}
-      {(message.content || (isStreaming && showStreamingDots)) && (
+      {(message.content || (isStreaming && showStreamingDots && !toolProgress)) && (
         <div
           className="ago-message__content"
           style={{
@@ -368,6 +477,11 @@ export const Message: React.FC<MessageProps> = ({
             isStreaming && showStreamingDots && <StreamingDots />
           )}
         </div>
+      )}
+
+      {/* Files on an answer (a generated image) are its content: after the text. */}
+      {!isUser && hasAttachments && (
+        <Attachments attachments={message.attachments!} isUser={false} large />
       )}
 
       {/* Thumbs sit right under the answer they judge. */}

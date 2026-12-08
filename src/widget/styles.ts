@@ -66,6 +66,8 @@ export const AGENT_BUBBLE_BACKGROUND =
 export const RADIUS = "var(--ago-radius, 16px)";
 export const MESSAGE_RADIUS = "var(--ago-message-radius, 16px)";
 export const MESSAGE_RADIUS_IMESSAGE = "var(--ago-message-radius, 20px)";
+/** Largest height of an image shown as the answer's content (a generated image). */
+export const ANSWER_IMAGE_MAX_HEIGHT = "28rem";
 
 // ── Bubble placement (the ago-chat embed look) ───────────────────────
 // Same token names, different fallbacks: the bubble widget reproduces the hosted

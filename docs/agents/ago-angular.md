@@ -120,9 +120,14 @@ export class ChatComponent implements OnDestroy {
 | `chunks$`       | `{ content, conversationId, messageId }` per streamed token |
 | `messages$`     | the final `AgoMessage` on completion |
 | `errors$`       | `{ error, conversationId?, messageId? }` |
+| `toolCalls$`    | `ToolCallData` as a tool of the answer starts and finishes |
 
 Each `subscribe()` returns an object with `unsubscribe()`. For any other event,
 use `ago.on(event, handler)` / `ago.off(event, handler)`.
+
+An image the agent creates (image generation tool) is on the answer's
+`attachments` in `messages$`. Show it inline only when `canInlineImage(file)`
+(from `@useago/sdk`) is true.
 
 ## 4. Methods
 

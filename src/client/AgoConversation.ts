@@ -589,6 +589,9 @@ export class AgoConversation {
       conversationId: this.currentId,
       content: entry.content || message.content,
       toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+      // Files a tool attached to the answer come with the final frame only; a
+      // stream without them keeps what the entry already has.
+      attachments: message.attachments ?? entry.attachments,
       functionCalls: entry.functionCalls,
       createdAt: entry.createdAt,
     };

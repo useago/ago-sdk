@@ -62,6 +62,11 @@ with `toolType: "ago_ticketing"`, then `type: "form"` with the same `id`.
 Use that ID to replace your loader with the form. `getConversation()` restores
 the saved tool state without replaying live events or starting polling.
 
+The image generation tool sends `toolType: "ago_image_generation"` with
+`status: "done"` or `"error"` once the image is ready. The image it creates is on the
+answer's `attachments` in `message:answer-complete` and `message:complete`. See
+[Images and files in answers](core.md#images-and-files-in-answers).
+
 ## 2. Callback helpers
 
 Thin wrappers that return an **unsubscribe** function, handy when you don't want
