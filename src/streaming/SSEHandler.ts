@@ -170,7 +170,7 @@ export class SSEHandler {
    * just in one piece instead of token by token.
    */
   private async processWholeBody(response: Response): Promise<AgoMessage> {
-    let text = "";
+    let text: string;
     try {
       text = typeof response.text === "function" ? await response.text() : "";
     } catch (error) {

@@ -72,6 +72,5 @@ export function useAgoContext(
       client.removeContext(effectiveKey);
     };
     // Re-run when the serialized entry changes (static mode) or when mode toggles.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, effectiveKey, isDynamic, serialized]);
 }
