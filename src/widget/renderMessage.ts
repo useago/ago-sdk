@@ -17,8 +17,14 @@ import {
 } from "../utils/attachments";
 import { renderMarkdown } from "./renderMarkdown";
 import {
+  DEFAULT_TOOL_CALL_FORM_LABELS,
+  runningToolProgress,
+  type ToolCallFormLabels,
+} from "./toolCallLabels";
+import {
   ACCENT_COLOR,
   AGENT_BUBBLE_BACKGROUND,
+  ANSWER_IMAGE_MAX_HEIGHT,
   BORDER_COLOR,
   BRAND_COLOR,
   BRAND_TEXT_COLOR,
@@ -67,6 +73,11 @@ export interface RenderMessageOptions {
     toolCall: ToolCallData,
     message: AgoMessage,
   ) => HTMLElement | null;
+  /**
+   * Wording of the progress line a long-running tool shows in the answer
+   * ("Creating the image…"). Defaults to English.
+   */
+  toolCallLabels?: Partial<ToolCallFormLabels>;
 }
 
 /**
@@ -82,15 +93,22 @@ export function buildAttachments(
     cardColor: string;
     /** Background of a download card. */
     cardBackground: string;
+    /**
+     * Images are the answer's content (a generated image), not a reminder of
+     * an upload: show them full width instead of as thumbnails.
+     */
+    large?: boolean;
   },
 ): HTMLElement {
+  const large = !!opts.large;
   const wrap = div({
     display: "flex",
     flexWrap: "wrap",
-    gap: "6px",
-    marginBottom: "6px",
+    gap: large ? "8px" : "6px",
+    marginBottom: large ? "0" : "6px",
+    marginTop: large ? "8px" : "0",
     justifyContent: opts.isUser ? "flex-end" : "flex-start",
-    maxWidth: "75%",
+    maxWidth: large ? "100%" : "75%",
   });
   wrap.className = "ago-message__attachments";
   for (const att of attachments) {
@@ -100,19 +118,39 @@ export function buildAttachments(
       link.href = href;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      css(link, { display: "inline-block", textDecoration: "none" });
+      link.className = "ago-message__image-link";
+      css(link, {
+        display: large ? "block" : "inline-block",
+        maxWidth: "100%",
+        textDecoration: "none",
+      });
       const img = document.createElement("img");
       img.src = href;
       img.alt = att.name;
       img.loading = "lazy";
-      css(img, {
-        maxWidth: "180px",
-        maxHeight: "160px",
-        objectFit: "cover",
-        borderRadius: "10px",
-        border: `1px solid ${BORDER_COLOR}`,
-        display: "block",
-      });
+      img.className = "ago-message__image";
+      css(
+        img,
+        large
+          ? {
+              maxWidth: "100%",
+              maxHeight: ANSWER_IMAGE_MAX_HEIGHT,
+              width: "auto",
+              height: "auto",
+              objectFit: "contain",
+              borderRadius: "10px",
+              border: `1px solid ${BORDER_COLOR}`,
+              display: "block",
+            }
+          : {
+              maxWidth: "180px",
+              maxHeight: "160px",
+              objectFit: "cover",
+              borderRadius: "10px",
+              border: `1px solid ${BORDER_COLOR}`,
+              display: "block",
+            },
+      );
       link.appendChild(img);
       wrap.appendChild(link);
       continue;
@@ -121,6 +159,7 @@ export function buildAttachments(
     const card = href
       ? document.createElement("a")
       : document.createElement("div");
+    card.className = "ago-message__file";
     if (href && card instanceof HTMLAnchorElement) {
       card.href = href;
       card.target = "_blank";
@@ -167,6 +206,66 @@ export function buildAttachments(
     wrap.appendChild(card);
   }
   return wrap;
+}
+
+/**
+ * What a long-running tool shows in the answer while it works: a status line
+ * ("Creating the image…") and, for an image, a pulsing placeholder in its
+ * place. Shared by both message renderers.
+ */
+export function buildToolProgress(
+  label: string,
+  preview: "image" | undefined,
+): HTMLElement {
+  const wrap = div({
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+    margin: "4px 0 8px",
+    width: "100%",
+    maxWidth: "100%",
+  });
+  wrap.className = "ago-message__tool-progress";
+  wrap.setAttribute("role", "status");
+  wrap.setAttribute("aria-live", "polite");
+  const line = div({
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    fontSize: "14px",
+    color: MUTED_TEXT_COLOR,
+  });
+  line.appendChild(buildStreamingDots());
+  const text = document.createElement("span");
+  text.textContent = label;
+  line.appendChild(text);
+  wrap.appendChild(line);
+  if (preview === "image") {
+    const skeleton = div({
+      width: "100%",
+      maxWidth: "320px",
+      aspectRatio: "4 / 3",
+      borderRadius: "10px",
+      border: `1px solid ${BORDER_COLOR}`,
+      backgroundColor: AGENT_BUBBLE_BACKGROUND,
+      animation: "ago-skeleton-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+    });
+    skeleton.className = "ago-message__image-skeleton";
+    skeleton.setAttribute("aria-hidden", "true");
+    wrap.appendChild(skeleton);
+  }
+  return wrap;
+}
+
+/** The progress block of the tool still running in `message`, or null. */
+export function buildRunningToolProgress(
+  message: AgoMessage,
+  labels: Partial<ToolCallFormLabels> | undefined,
+): HTMLElement | null {
+  const progress = runningToolProgress(message);
+  if (!progress) return null;
+  const label = labels?.[progress.label] ?? DEFAULT_TOOL_CALL_FORM_LABELS[progress.label];
+  return buildToolProgress(label, progress.preview);
 }
 
 /** Style preset for the suggested-reply pills of {@link buildFollowUps}. */
@@ -347,12 +446,16 @@ export function renderMessage(
     wrap.appendChild(sources);
   }
 
-  if (message.attachments && message.attachments.length > 0) {
+  // The user's uploads sit above their bubble; files on an answer (a generated
+  // image) are its content and come after the text, below.
+  const hasAttachments = !!message.attachments && message.attachments.length > 0;
+  if (isUser && hasAttachments) {
     wrap.appendChild(
-      buildAttachments(message.attachments, {
+      buildAttachments(message.attachments!, {
         isUser,
-        cardBackground: isUser ? "rgba(255,255,255,0.12)" : PANEL_BACKGROUND,
-        cardColor: isUser ? BRAND_TEXT_COLOR : TEXT_COLOR,
+        // The chips sit on the messages area, outside the colored bubble.
+        cardBackground: PANEL_BACKGROUND,
+        cardColor: TEXT_COLOR,
       }),
     );
   }
@@ -366,13 +469,20 @@ export function renderMessage(
     }
   }
 
+  // A long-running tool (image generation) says what it is doing; it stands in
+  // for the streaming dots until the answer text starts.
+  const toolProgress = isUser
+    ? null
+    : buildRunningToolProgress(message, opts.toolCallLabels);
+  if (toolProgress) wrap.appendChild(toolProgress);
+
   const bubbled = isUser || agentBubble || imessage;
 
   // An attachment-only message (files, no text) shows no empty bubble.
   const hasBubble =
     !!message.content ||
-    message.status === "IN_PROGRESS" ||
-    message.status === "WAITING_CLIENT";
+    (!toolProgress &&
+      (message.status === "IN_PROGRESS" || message.status === "WAITING_CLIENT"));
 
   // Bubbles run wider on small viewports so long messages don't waste the screen
   // edge on a narrow device. Non-bubbled assistant text is already full width.
@@ -455,6 +565,17 @@ export function renderMessage(
     bubble.appendChild(buildStreamingDots());
   }
   if (hasBubble) wrap.appendChild(bubble);
+
+  if (!isUser && hasAttachments) {
+    wrap.appendChild(
+      buildAttachments(message.attachments!, {
+        isUser,
+        cardBackground: PANEL_BACKGROUND,
+        cardColor: TEXT_COLOR,
+        large: true,
+      }),
+    );
+  }
 
   // Thumbs sit right under the answer they judge, above any suggested replies.
   if (!isUser && feedbackRow) wrap.appendChild(feedbackRow);

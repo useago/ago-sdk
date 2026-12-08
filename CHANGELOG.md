@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-08
+
+### Added
+
+- **Images and files in answers.** Files a tool attaches to the answer (the image generation tool's image, for example) arrive with the stream's final frame on the answer's `attachments`, so they show without a reload, and again on every `getConversation`. `<Message>`, `<ChatWidget>` and `mountChatWidget` (both placements) show an image on an answer large, after the text (full width, up to 28rem tall, click to open in a new tab); the visitor's uploads stay thumbnails. Inline only when `isSafeImage` is true, as before. See [Images and files in answers](docs/general/core.md#images-and-files-in-answers).
+- "Creating the image…" with a placeholder where the image goes, shown while the backend reports the image generation tool as running. In six languages; override it with `toolCallForm.labels.generatingImage`. For a custom UI: `runningToolProgress(message)`, `toolProgressFor(toolType)` and `TOOL_PROGRESS` from `@useago/sdk`. Today's backend reports the tool only once the image is ready, so this shows once the backend sends a start frame.
+- Angular: `AgoService.toolCalls$`, the tool calls of the answer as they start and finish.
+
+### Changed
+
+- React `useMessages` now puts a running image generation tool call on the answer being written, so `<Message>` can show its progress.
+
+### Fixed
+
+- The name of a non-image file the visitor sent was white on a white chip in `<Message>` and `mountChatWidget` (inline and side placements). It now uses the text color.
+
 ## [1.19.0] - 2026-11-30
 
 ### Added

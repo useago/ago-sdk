@@ -20,10 +20,12 @@ import {
 } from "../utils/attachments";
 import { alertCircleIcon, downloadIcon, spokeSpinnerIcon } from "./icons";
 import { renderMarkdown } from "./renderMarkdown";
-import { buildFollowUps } from "./renderMessage";
+import { buildFollowUps, buildRunningToolProgress } from "./renderMessage";
+import type { ToolCallFormLabels } from "./toolCallLabels";
 import {
   AGENT_BUBBLE_BACKGROUND,
   AGENT_BUBBLE_TEXT,
+  ANSWER_IMAGE_MAX_HEIGHT,
   css,
   div,
   NEUTRAL_BORDER,
@@ -54,9 +56,38 @@ export interface RenderEmbedMessageOptions {
     toolCall: ToolCallData,
     message: AgoMessage,
   ) => HTMLElement | null;
+  /** See {@link RenderMessageOptions.toolCallLabels}. */
+  toolCallLabels?: Partial<ToolCallFormLabels>;
 }
 
-function buildEmbedAttachments(message: AgoMessage): HTMLElement {
+/** An image on an answer is its content (a generated image): shown large. */
+function buildEmbedAnswerImage(href: string, name: string): HTMLElement {
+  const link = document.createElement("a");
+  link.href = href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.className = "ago-message__image-link";
+  css(link, { display: "block", maxWidth: "100%", textDecoration: "none" });
+  const img = document.createElement("img");
+  img.src = href;
+  img.alt = name;
+  img.loading = "lazy";
+  img.className = "ago-message__image";
+  css(img, {
+    maxWidth: "100%",
+    maxHeight: ANSWER_IMAGE_MAX_HEIGHT,
+    width: "auto",
+    height: "auto",
+    objectFit: "contain",
+    borderRadius: "8px",
+    border: `1px solid ${NEUTRAL_BORDER}`,
+    display: "block",
+  });
+  link.appendChild(img);
+  return link;
+}
+
+function buildEmbedAttachments(message: AgoMessage, answer = false): HTMLElement {
   const wrap = div({
     marginBottom: "12px",
     display: "flex",
@@ -66,6 +97,10 @@ function buildEmbedAttachments(message: AgoMessage): HTMLElement {
   wrap.className = "ago-message__attachments";
   for (const att of message.attachments ?? []) {
     const href = safeAttachmentUrl(att.url);
+    if (answer && canInlineImage(att) && href) {
+      wrap.appendChild(buildEmbedAnswerImage(href, att.name));
+      continue;
+    }
     const chip = div({
       display: "flex",
       alignItems: "center",
@@ -83,6 +118,7 @@ function buildEmbedAttachments(message: AgoMessage): HTMLElement {
       link.href = href;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
+      link.className = "ago-message__image-link";
       css(link, {
         display: "flex",
         flexDirection: "column",
@@ -94,6 +130,7 @@ function buildEmbedAttachments(message: AgoMessage): HTMLElement {
       img.src = href;
       img.alt = att.name;
       img.loading = "lazy";
+      img.className = "ago-message__image";
       css(img, {
         height: "128px",
         maxWidth: "100%",
@@ -117,6 +154,7 @@ function buildEmbedAttachments(message: AgoMessage): HTMLElement {
       const card = href
         ? document.createElement("a")
         : document.createElement("span");
+      card.className = "ago-message__file";
       if (href && card instanceof HTMLAnchorElement) {
         card.href = href;
         card.target = "_blank";
@@ -383,6 +421,11 @@ function buildBotMessage(
     }
   }
 
+  // A long-running tool (image generation) says what it is doing, in place of
+  // the text skeleton until the answer text starts.
+  const toolProgress = buildRunningToolProgress(message, opts.toolCallLabels);
+  if (toolProgress) body.appendChild(toolProgress);
+
   if (message.status === "ERROR") {
     body.appendChild(buildErrorAlert(opts.labels));
   } else if (message.content) {
@@ -390,8 +433,15 @@ function buildBotMessage(
     md.className = "ago-message__markdown ago-message__content";
     md.appendChild(renderMarkdown(message.content));
     body.appendChild(md);
-  } else if (streaming) {
+  } else if (streaming && !toolProgress) {
     body.appendChild(buildSkeleton());
+  }
+
+  // Files on the answer (a generated image) are its content: after the text.
+  if (message.attachments?.length) {
+    const files = buildEmbedAttachments(message, true);
+    files.style.marginTop = "8px";
+    body.appendChild(files);
   }
 
   if (

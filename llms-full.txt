@@ -540,6 +540,8 @@ Common props: `title`, `welcomeMessage`, `placeholder`, `allowFiles`, `allowStop
 widget renders them as clickable buttons (clicking sends the reply by default).
 While the agent answers, the send button becomes a **Stop** button that
 interrupts the turn (`allowStop`, default `true`; pass `false` to disable it).
+With `allowFiles` the visitor can send a photo; an image the agent creates from
+it (image generation tool) shows large in the answer.
 
 `ChatWidget` is a high-level component. For a custom interface, use `useChat`.
 
@@ -1179,9 +1181,14 @@ export class ChatComponent implements OnDestroy {
 | `chunks$`       | `{ content, conversationId, messageId }` per streamed token |
 | `messages$`     | the final `AgoMessage` on completion |
 | `errors$`       | `{ error, conversationId?, messageId? }` |
+| `toolCalls$`    | `ToolCallData` as a tool of the answer starts and finishes |
 
 Each `subscribe()` returns an object with `unsubscribe()`. For any other event,
 use `ago.on(event, handler)` / `ago.off(event, handler)`.
+
+An image the agent creates (image generation tool) is on the answer's
+`attachments` in `messages$`. Show it inline only when `canInlineImage(file)`
+(from `@useago/sdk`) is true.
 
 ## 4. Methods
 
@@ -2466,6 +2473,11 @@ For ticket preparation, `toolCall:received` sends `type: "progress_indicator"`
 with `toolType: "ago_ticketing"`, then `type: "form"` with the same `id`.
 Use that ID to replace your loader with the form. `getConversation()` restores
 the saved tool state without replaying live events or starting polling.
+
+The image generation tool sends `toolType: "ago_image_generation"` with
+`status: "done"` or `"error"` once the image is ready. The image it creates is on the
+answer's `attachments` in `message:answer-complete` and `message:complete`. See
+[Images and files in answers](core.md#images-and-files-in-answers).
 
 ## 2. Callback helpers
 

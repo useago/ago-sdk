@@ -13,6 +13,7 @@ import type {
   SendMessageOptions,
   StopMessageResult,
   SubmitToolCallResult,
+  ToolCallData,
   TranscribeAudioOptions,
 } from "../client/types";
 import type { AgoNavigationOptions } from "../functions/navigation";
@@ -63,8 +64,18 @@ interface Observable<T> {
 export class AgoService {
   private client: AgoClient;
 
-  /** Observable of complete messages */
+  /**
+   * Observable of complete messages. An answer's `attachments` (a generated
+   * image, for example) are on it.
+   */
   readonly messages$: Observable<AgoMessage>;
+
+  /**
+   * Observable of the tool calls of the answer being written, as they start
+   * and finish. Pair with `runningToolProgress` (from `@useago/sdk`) to say
+   * "Creating the image…" while the image generation tool runs.
+   */
+  readonly toolCalls$: Observable<ToolCallData>;
 
   /** Observable of streaming chunks */
   readonly chunks$: Observable<{ content: string; conversationId: string; messageId: string }>;
@@ -82,6 +93,7 @@ export class AgoService {
     this.chunks$ = this.fromEvent("message:chunk");
     this.errors$ = this.fromEvent("message:error");
     this.messageStart$ = this.fromEvent("message:start");
+    this.toolCalls$ = this.fromEvent("toolCall:received");
   }
 
   /** Create a minimal Observable from an AgoClient event */

@@ -247,3 +247,11 @@ export {
   formatFileSize,
   safeAttachmentUrl,
 } from "./utils/attachments";
+
+// Progress of a long-running tool (image generation) in an answer being written
+export {
+  runningToolProgress,
+  toolProgressFor,
+  TOOL_PROGRESS,
+} from "./widget/toolCallLabels";
+export type { RunningToolProgress } from "./widget/toolCallLabels";

@@ -175,6 +175,64 @@ canInlineImage(file)
   : renderDownloadLink(file.url, file.name);
 ```
 
+### Images and files in answers
+
+A tool can attach files to the agent's answer. The image generation tool
+(`ago_image_generation`) does this: the visitor sends a photo of their terrace,
+the agent sends back the same terrace with the new tiles. Turn on `allowFiles` so
+the visitor can send the photo:
+
+```ts
+import { mountChatWidget } from "@useago/sdk/widget";
+
+mountChatWidget("#chat", {
+  config: {
+    baseUrl: "https://playground.api.useago.com", // your https://YOUR-DOMAIN.api.useago.com
+    agent: "your-agent-with-image-generation",
+  },
+  allowFiles: true,
+});
+```
+
+In React it is `<ChatWidget allowFiles />`. Generating an image takes 20 to 60
+seconds. The image then shows in the answer, full width and up to 28rem tall,
+without a reload. Clicking it opens it in a new tab. The visitor's own
+uploads stay as small thumbnails.
+
+The files arrive on the answer's `attachments`, the same `AgoAttachment[]` as an
+upload. They come with the stream's final frame (`message:answer-complete`,
+`message:complete`, and the message `sendMessage` resolves with) and on every
+`getConversation`, with fresh presigned URLs. The same rule holds: an image
+shows inline only when `isSafeImage` is true. A file without a `url` shows as a
+plain chip.
+
+While the tool runs, the answer can show "Creating the image…" with a
+placeholder in the image's place. That needs a backend that reports the tool as
+running (a `toolCall:received` with `status: "running"`); today's backend only
+reports it once the image is ready, so the usual dots show until then.
+
+Building your own UI? `runningToolProgress(message)` tells you a tool with a
+progress line is running in an answer still being written:
+
+```ts
+import { canInlineImage, runningToolProgress } from "@useago/sdk";
+
+const progress = runningToolProgress(message); // null when nothing runs
+if (progress?.preview === "image") showImagePlaceholder("Creating the image…");
+for (const file of message.attachments ?? []) {
+  if (canInlineImage(file)) showLargeImage(file.url, file.name);
+}
+```
+
+The running tool comes from `toolCall:received` (`toolType:
+"ago_image_generation"`). Conversation objects (`client.conversation(id)`,
+`useConversationChat`) and React `useMessages` put it on the message for you.
+Change the wording with `toolCallForm.labels.generatingImage` (widget); it is
+translated in the six built-in languages.
+
+If the stream drops before the final frame, the image shows on the next load of
+the conversation.
+
 ### Speech to text
 
 ```ts

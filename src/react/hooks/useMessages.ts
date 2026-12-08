@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgoClient } from "../../client/AgoClient";
-import type { AgoMessage, AgoUploadFile, Conversation } from "../../client/types";
+import type {
+  AgoMessage,
+  AgoUploadFile,
+  Conversation,
+  ToolCallData,
+} from "../../client/types";
 import { attachmentsFromFiles } from "../../utils/attachments";
+import { toolProgressFor } from "../../widget/toolCallLabels";
 import { useOptionalAgoClient } from "../context/AgoContext";
 
 export interface UseMessagesOptions {
@@ -173,6 +179,30 @@ export function useMessages({
       });
     };
 
+    // A long-running tool (image generation) lands on the bubble being written,
+    // so `<Message>` can say what it is doing until the answer arrives. Other
+    // tool calls come with the final message, as before.
+    const handleToolCall = (call: ToolCallData) => {
+      if (isOther(call.conversationId)) return;
+      if (!call.messageId || !toolProgressFor(call.toolType)) return;
+      const indexOf = finder(call.messageId);
+      setMessages((prev) => {
+        const index = indexOf(prev);
+        if (index < 0) return prev;
+        return prev.map((m, i) => {
+          if (i !== index) return m;
+          const calls = m.toolCalls ?? [];
+          const known = calls.some((c) => c.id === call.id);
+          return {
+            ...m,
+            toolCalls: known
+              ? calls.map((c) => (c.id === call.id ? call : c))
+              : [...calls, call],
+          };
+        });
+      });
+    };
+
     const handleAnswerComplete = (message: AgoMessage) => {
       if (isOther(message.conversationId)) return;
       // Main answer text is done; follow-up replies may still be streaming. Reveal
@@ -262,6 +292,7 @@ export function useMessages({
     client.on("conversation:updated", handleConversationUpdated);
     client.on("message:start", handleMessageStart);
     client.on("message:chunk", handleMessageChunk);
+    client.on("toolCall:received", handleToolCall);
     client.on("message:answer-complete", handleAnswerComplete);
     client.on("message:complete", handleMessageComplete);
     client.on("message:error", handleMessageError);
@@ -272,6 +303,7 @@ export function useMessages({
       client.off("conversation:updated", handleConversationUpdated);
       client.off("message:start", handleMessageStart);
       client.off("message:chunk", handleMessageChunk);
+      client.off("toolCall:received", handleToolCall);
       client.off("message:answer-complete", handleAnswerComplete);
       client.off("message:complete", handleMessageComplete);
       client.off("message:error", handleMessageError);

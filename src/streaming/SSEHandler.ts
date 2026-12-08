@@ -1,10 +1,12 @@
 import type {
+  AgoAttachment,
   AgoMessage,
   AgoSource,
   ToolCallData,
   SSEChunkData,
 } from "../client/types";
 import { AgoStreamError } from "../client/errors";
+import { mapAttachment } from "../utils/attachments";
 import { logger } from "../utils/logger";
 import { createStreamDecoder } from "./utf8";
 
@@ -94,6 +96,7 @@ export class SSEHandler {
   private message: Partial<AgoMessage> = {};
   private toolCalls: ToolCallData[] = [];
   private sources: AgoSource[] = [];
+  private attachments: AgoAttachment[] = [];
   private followUpReplies: string[] = [];
   private isFirstChunk = true;
   private answerCompleteEmitted = false;
@@ -364,6 +367,23 @@ export class SSEHandler {
       }
     }
 
+    // Files a tool attached to the answer (a generated image) ride on the final
+    // DONE frame. Only that frame counts: not a tool event, not a background
+    // agent's run, not another message's frame. A frame without the key leaves
+    // what is already there alone.
+    if (
+      Array.isArray(data.attachments) &&
+      data.attachments.length > 0 &&
+      data.status === "DONE" &&
+      !data.tool_call_data &&
+      !data.background_agent &&
+      (!data.message_id || data.message_id === this.message.id)
+    ) {
+      this.attachments = data.attachments.map((raw) =>
+        mapAttachment(raw as Parameters<typeof mapAttachment>[0]),
+      );
+    }
+
     // Handle follow-up replies
     if (data.follow_up_replies) {
       this.followUpReplies = data.follow_up_replies;
@@ -436,6 +456,9 @@ export class SSEHandler {
       toolCalls: this.toolCalls.length > 0 ? this.toolCalls : undefined,
       followUpReplies:
         this.followUpReplies.length > 0 ? this.followUpReplies : undefined,
+      // Absent rather than undefined: a merge must not wipe attachments it
+      // already holds (see AgoConversation.mergeFinal).
+      ...(this.attachments.length > 0 ? { attachments: this.attachments } : {}),
       createdAt: new Date(),
     };
   }
