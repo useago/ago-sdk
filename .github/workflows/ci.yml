@@ -23,6 +23,22 @@ jobs:
       # Needs dist/ — keep after the build step (publint/attw inspect the pack).
       - run: npm run check:package
 
+  # Real-browser test of examples/simple-mpa (multi-page site): the agent opens
+  # three pages in one conversation, against the scripted mock backend.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:e2e
+
   # Verifies the `engines` runtime floor (>=20.19) against the PACKED ARTIFACT:
   # build on 24, install the tarball on Node 20, import (ESM), require (CJS) and
   # instantiate. 20.19 is the floor because requiring the SDK from CJS pulls in

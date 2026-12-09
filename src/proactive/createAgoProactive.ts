@@ -2,6 +2,7 @@ import type { AgoClient } from "../client/AgoClient";
 import type { CapturedError } from "../errors/ErrorWatcher";
 import { SignalCollector } from "../signals/SignalCollector";
 import { logger } from "../utils/logger";
+import { onActivated } from "../utils/prerender";
 import { NudgeGovernor } from "./NudgeGovernor";
 import { ProactiveEngine } from "./ProactiveEngine";
 import { ProactiveEventTracker } from "./ProactiveEventTracker";
@@ -65,7 +66,6 @@ export function createAgoProactive(
       return Object.keys(merged).length > 0 ? merged : null;
     },
   });
-  collector.start();
 
   // JS errors captured by the client's ErrorWatcher (when enabled) count as
   // friction on the current route. Kind + counter only: the messages already
@@ -110,7 +110,12 @@ export function createAgoProactive(
     tracker,
     options,
   });
-  engine.start();
+  // A prerendered page is not a visit yet: no dwell clock, no nudge, until the
+  // visitor actually sees it.
+  const cancelStart = onActivated(() => {
+    collector.start();
+    engine.start();
+  });
 
   const controller: ProactiveController = {
     optOut: () => governor.optOut(),
@@ -125,6 +130,7 @@ export function createAgoProactive(
     dismiss: (nudge) => engine.dismiss(nudge),
     markConverted: (nudge) => engine.markConverted(nudge),
     destroy: () => {
+      cancelStart();
       engine.stop();
       tracker.destroy();
       client.off("error:captured", onErrorCaptured);

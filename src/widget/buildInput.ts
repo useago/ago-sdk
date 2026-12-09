@@ -80,6 +80,8 @@ export interface InputHandle {
   focus: () => void;
   blur: () => void;
   restoreDraft: (content: string, files?: File[]) => void;
+  /** The unsent text in the composer. */
+  getDraft: () => string;
   /** Swap the placeholder (the bubble widget uses one per screen). */
   setPlaceholder: (text: string) => void;
   setLabels: (labels: InputLabels, speechLabels?: Partial<SpeechToTextLabels>) => void;
@@ -718,6 +720,7 @@ export function buildInput(args: BuildInputArgs): InputHandle {
       }
       refreshSendBtn();
     },
+    getDraft: () => textarea.value,
     setPlaceholder: (text: string) => {
       textarea.placeholder = text;
       if (text) textarea.setAttribute("aria-label", text);

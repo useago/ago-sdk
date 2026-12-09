@@ -6,6 +6,11 @@ step and no npm install. This is the right approach for a marketing site, a CMS
 bundle. For a React/Vue/Angular app, use the framework binding instead. This file
 is everything you need. Follow it exactly.
 
+The iframe widget only chats: it cannot run code on the host page. If the agent
+must open pages or act on the site (a PrestaShop or WordPress shop where every
+link reloads the page), use the SDK bubble in one module script instead, as shown
+in `docs/general/multi-page-sites.md` ("Multi-page sites" in the concepts below).
+
 ## Endpoint
 
 Set `basepath` to the project's AGO instance, `https://YOUR-DOMAIN.api.useago.com`.

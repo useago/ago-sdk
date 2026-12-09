@@ -30,6 +30,7 @@ import {
   LIST_PAGES_FUNCTION,
   matchRoute,
   NAVIGATE_FUNCTION,
+  resolveSameOrigin,
 } from "../functions/navigation";
 import type {
   AgoNavigationOptions,
@@ -65,6 +66,17 @@ import { appendFile, isNativeFile } from "../utils/uploadFile";
 import { EventEmitter } from "../utils/eventEmitter";
 import { byteLength } from "../utils/jsonBytes";
 import { logger } from "../utils/logger";
+import { onActivated, whenActivated } from "../utils/prerender";
+import {
+  enableAgentViewTransitions,
+  markAgentArrival,
+  markAgentNavigation,
+  speculateNavigation,
+} from "../utils/pageTransitions";
+import {
+  takeNavigationHandoff,
+  writeNavigationHandoff,
+} from "../state/navigationHandoff";
 import { generateUuid } from "../utils/uuid";
 import { attachWebMCP } from "../webmcp/attachWebMCP";
 import { reportExternalCall } from "../webmcp/reportExternalCall";
@@ -239,6 +251,34 @@ type Turn = {
   stream: TurnStream | null;
 };
 
+/**
+ * A full page load the agent asked for (`fullPageLoad` navigation). The page
+ * must not unload mid-turn, so the navigation waits for the turn's clean pause
+ * point: every result submitted and the pause persisted.
+ */
+type NavigationIntent = {
+  url: string;
+  go: (path: string) => void;
+  /** Tied to the turn whose client function asked for it. */
+  bound: boolean;
+  conversationId?: string;
+  messageId?: string;
+  /** The call has an invocation id: the turn pauses (pause mode). */
+  pauseMode?: boolean;
+};
+
+/** Resolves once the document is parsed and the current task has finished. */
+function pageSettled(): Promise<void> {
+  return new Promise((resolve) => {
+    const next = () => setTimeout(resolve, 0);
+    if (typeof document !== "undefined" && document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", next, { once: true });
+    } else {
+      next();
+    }
+  });
+}
+
 /** Code of the result a background conversation's client-function call gets. */
 const CONVERSATION_NOT_ACTIVE = "conversation_not_active";
 const CONVERSATION_NOT_ACTIVE_MESSAGE =
@@ -337,10 +377,20 @@ export class AgoClient {
   /** Removes the mirrored WebMCP tools; `null` when the bridge is off. */
   private detachWebMCP: (() => void) | null = null;
 
+  /** Client functions of a turn running right now (vs WebMCP or app calls). */
+  private turnFunctionDepth = 0;
+  /** The agent's full page load, waiting for its turn to pause (see {@link NavigationIntent}). */
+  private navigationIntent: NavigationIntent | null = null;
+  /** The next-page resume was already looked for on this page. */
+  private navigationResumeChecked = false;
+
   /** The `listPages` companion is live. */
   private listPagesRegistered = false;
   /** Routes of the registered `navigateToPage`, for remote-assist link clicks. */
   private navigationRoutes: NavRoute[] | null = null;
+
+  /** Cancels the remote-assist start still waiting for a prerender to activate. */
+  private cancelActivationStart: () => void = () => {};
 
   /** Handoff state per conversation and the live stream of the active one. */
   private live: LiveConversation;
@@ -458,7 +508,9 @@ export class AgoClient {
       config.remoteAssist,
     );
     this.live = this.createLiveConversation();
-    this.remoteAssist.start();
+    // A prerendered page must not pick up a remote-assistance session: the
+    // visitor is not looking at it yet.
+    this.cancelActivationStart = onActivated(() => this.remoteAssist.start());
 
     logger.log("AgoClient initialized");
   }
@@ -817,6 +869,20 @@ export class AgoClient {
 
       paused = message.status === "WAITING_CLIENT" && !stream.stopRequested;
       if (!paused && !message.handoffPaused) this.maybeFlagEmptyReply(message, conversation);
+      if (!paused) {
+        // The turn is over. A full page load it asked for goes now when the
+        // answer finished (placeholder mode has no pause point), or is dropped
+        // (stopped, failed, or a pause that never came).
+        const intent = this.takeNavigationIntent(turn.messageId ?? message.id ?? null);
+        if (
+          intent &&
+          !intent.pauseMode &&
+          !stream.stopRequested &&
+          message.status === "DONE"
+        ) {
+          this.leaveForNavigation(intent, null);
+        }
+      }
       return message;
     } finally {
       this.endStream(turn, stream, paused);
@@ -1299,6 +1365,18 @@ export class AgoClient {
       return;
     }
     pending.started = true;
+    // The clean pause point: every result is in and the pause is persisted. A
+    // full page load the agent asked for happens now, and the next page resumes.
+    const intent = this.takeNavigationIntent(messageId);
+    if (intent) {
+      this.pendingResumes.delete(messageId);
+      if (this.stoppedTurnIds.delete(messageId)) return;
+      this.leaveForNavigation(intent, {
+        conversationId: pending.conversationId,
+        messageId,
+      });
+      return;
+    }
     void this.runAutoResume(messageId, pending.conversationId);
   }
 
@@ -1408,10 +1486,7 @@ export class AgoClient {
     let error: string | undefined;
 
     try {
-      result = await this.functionRegistry.execute(
-        data.functionName,
-        data.arguments,
-      );
+      result = await this.executeTurnFunction(data);
     } catch (err) {
       error = err instanceof Error ? err.message : "Unknown error";
       logger.error("Client function execution failed:", err);
@@ -2171,10 +2246,7 @@ export class AgoClient {
       let result: unknown;
       let error: string | undefined;
       try {
-        result = await this.functionRegistry.execute(
-          call.functionName!,
-          call.arguments ?? {},
-        );
+        result = await this.executeTurnFunction(invocation);
       } catch (err) {
         error = err instanceof Error ? err.message : "Unknown error";
         logger.error("Client function execution failed:", err);
@@ -2195,7 +2267,154 @@ export class AgoClient {
     }
 
     if (!ready) return null;
+    // A re-run navigation that loads another page leaves now, and that page
+    // resumes the turn (re-running it again there would loop).
+    const intent = this.takeNavigationIntent(paused.id);
+    if (intent) {
+      this.leaveForNavigation(intent, {
+        conversationId: conversation.id,
+        messageId: paused.id,
+      });
+      return null;
+    }
     return this.continueTurn(paused.id, conversation.id);
+  }
+
+  /**
+   * Run a client function the agent called in a turn. A full page load it
+   * asks for is tied to that turn, to happen at the turn's pause point.
+   */
+  private async executeTurnFunction(
+    invocation: ClientFunctionInvocation,
+  ): Promise<unknown> {
+    const inTurn = !!invocation.conversationId;
+    if (inTurn) this.turnFunctionDepth += 1;
+    try {
+      return await this.functionRegistry.execute(
+        invocation.functionName,
+        invocation.arguments ?? {},
+      );
+    } finally {
+      if (inTurn) this.turnFunctionDepth -= 1;
+      const intent = this.navigationIntent;
+      if (inTurn && intent && !intent.bound) {
+        intent.bound = true;
+        intent.conversationId = invocation.conversationId;
+        intent.messageId = invocation.messageId;
+        intent.pauseMode = !!invocation.invocationId;
+      }
+    }
+  }
+
+  /** The bound navigation of `messageId`'s turn, removed from the client. */
+  private takeNavigationIntent(messageId: string | null): NavigationIntent | null {
+    const intent = this.navigationIntent;
+    if (!intent?.bound) return null;
+    if (intent.messageId && messageId && intent.messageId !== messageId) return null;
+    this.navigationIntent = null;
+    return intent;
+  }
+
+  /**
+   * Called by a `fullPageLoad` navigation function. Inside a turn, only note
+   * the target (the page must not unload mid-turn) and start loading it in the
+   * background; outside one (a WebMCP call, a nudge action), go now.
+   */
+  private requestDocumentNavigation(
+    path: string,
+    go: (path: string) => void,
+    opts?: AgoNavigationOptions,
+  ): void {
+    if (this.turnFunctionDepth === 0) {
+      markAgentNavigation();
+      go(path);
+      return;
+    }
+    this.navigationIntent = { url: path, go, bound: false };
+    if (opts?.prerender) {
+      const target = resolveSameOrigin(path);
+      if (target) {
+        speculateNavigation(
+          target.href,
+          opts.prerender === "prefetch" ? "prefetch" : "prerender",
+        );
+      }
+    }
+  }
+
+  /**
+   * Leave for the agent's target. With a paused turn, first leave the next
+   * page a note (per tab) so it resumes the turn: the results are already
+   * submitted, nothing is re-run there.
+   */
+  private leaveForNavigation(
+    intent: NavigationIntent,
+    paused: { conversationId: string; messageId: string } | null,
+  ): void {
+    const target = resolveSameOrigin(intent.url);
+    if (paused && target) {
+      writeNavigationHandoff({
+        conversationId: paused.conversationId,
+        messageId: paused.messageId,
+        url: `${target.pathname}${target.search}`,
+        at: Date.now(),
+      });
+    }
+    this.eventEmitter.emit("navigation:leaving", {
+      url: intent.url,
+      conversationId: paused?.conversationId ?? intent.conversationId ?? null,
+      messageId: paused?.messageId ?? intent.messageId ?? null,
+    });
+    markAgentNavigation();
+    intent.go(intent.url);
+  }
+
+  /**
+   * Resume the turn the previous page paused to open this one (full page
+   * loads, see `registerNavigationFunction`). Runs on its own once a
+   * `fullPageLoad` navigation function is registered; call it yourself only in
+   * a custom setup. Waits for a prerendered page to be shown, for the page to
+   * finish loading, and for the resume gate. Returns the resumed turn's final
+   * message, or `null` when this page was not opened by the agent.
+   *
+   * Only this tab's own note counts, it is used once, and it must name this URL
+   * and be under a minute old. A call held for approval was never navigated
+   * away from (the page waits for the decision), so there is nothing to hold here.
+   */
+  async resumeAfterNavigation(): Promise<AgoMessage | null> {
+    if (typeof window === "undefined" || !window.location) return null;
+    // A prerendered page reads its storage only once shown: before that it
+    // sees a copy taken when the prerender started, before the note existed.
+    await whenActivated();
+    const handoff = takeNavigationHandoff(
+      `${window.location.pathname}${window.location.search}`,
+    );
+    if (!handoff) return null;
+    markAgentArrival();
+    // Let the page register its functions and page state first.
+    await pageSettled();
+    this._followUser(handoff.conversationId);
+    this.eventEmitter.emit("navigation:arrived", {
+      conversationId: handoff.conversationId,
+      messageId: handoff.messageId,
+    });
+    try {
+      if (this.resumeGate) {
+        await this.resumeGate({
+          conversationId: handoff.conversationId,
+          messageId: handoff.messageId,
+        });
+      }
+    } catch (gateError) {
+      logger.warn("Resume gate threw; resuming anyway:", gateError);
+    }
+    try {
+      return await this.continueTurn(handoff.messageId, handoff.conversationId);
+    } catch (error) {
+      // 409: the turn moved on meanwhile (another tab, a new message).
+      logger.warn("Resuming the turn after navigation failed:", error);
+      return null;
+    }
   }
 
   // ─────────────────────────────────────────────────────────────────
@@ -2488,16 +2707,41 @@ export class AgoClient {
    * into a read-only `listPages` companion, leaving only the page names in the
    * per-message schema. Routes may carry a `section` to group that companion.
    *
-   * @param navigate - A callback that performs the navigation (e.g. react-router's navigate)
+   * @param navigate - A callback that performs the navigation (e.g. react-router's navigate).
+   *   Pass `null` on a site where every link loads a new page: the SDK then
+   *   loads the page itself, at the turn's pause point, and resumes the turn on
+   *   the next page (see `fullPageLoad`).
    * @param routes - Map of route names to paths, with descriptions for the LLM
    * @param opts - Where the catalogue lives; `"inline"` by default
    */
   registerNavigationFunction(
-    navigate: (path: string) => void,
+    navigate: ((path: string) => void) | null | undefined,
     routes: NavRoute[],
     opts?: AgoNavigationOptions,
   ): void {
-    this.registerFunction(createNavigationFunction(navigate, routes, opts));
+    const fullPageLoad = opts?.fullPageLoad ?? !navigate;
+    const go =
+      navigate ??
+      ((path: string) => {
+        if (typeof window !== "undefined") window.location.assign(path);
+      });
+    this.registerFunction(
+      fullPageLoad
+        ? createNavigationFunction(
+            (path) => this.requestDocumentNavigation(path, go, opts),
+            routes,
+            { ...opts, fullPageLoad: true },
+          )
+        : createNavigationFunction(go, routes, opts),
+    );
+    if (fullPageLoad) {
+      if (opts?.viewTransition) enableAgentViewTransitions();
+      // This page may be the one the agent just opened: pick the turn up.
+      if (!this.navigationResumeChecked) {
+        this.navigationResumeChecked = true;
+        void this.resumeAfterNavigation();
+      }
+    }
     this.navigationRoutes = routes;
 
     // Flipping back to "inline" must drop the companion, or it keeps answering
@@ -3184,6 +3428,7 @@ export class AgoClient {
       : null;
     this.activeConversationId = null;
     this.live.stop();
+    this.cancelActivationStart();
     this.remoteAssist.destroy();
     this.generatingListeners.clear();
     this.stoppedTurnIds.clear();
@@ -3198,6 +3443,7 @@ export class AgoClient {
     this.pendingResumes.clear();
     this.pendingApprovals.clear();
     this.resumeGate = null;
+    this.navigationIntent = null;
     logger.log("AgoClient destroyed");
   }
 
@@ -3231,6 +3477,6 @@ export class AgoClient {
       this.activeSetByApp = active.setByApp;
       this.applyActive(active.id);
     }
-    this.remoteAssist.start();
+    this.cancelActivationStart = onActivated(() => this.remoteAssist.start());
   }
 }

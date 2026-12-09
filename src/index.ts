@@ -89,6 +89,11 @@ export type {
   ConversationSessionOptions,
 } from "./state/createConversationSession";
 
+// Multi-page sites: the panel's UI across full page loads, and the prerender guard
+export { createUiStateStore, sanitizeTranscript } from "./state/uiState";
+export type { AgoUiState, UiStateStore, UiStateStoreOptions } from "./state/uiState";
+export { isPrerendering, whenActivated } from "./utils/prerender";
+
 // Client Context
 export { ClientContextRegistry } from "./state/ClientContextRegistry";
 export type {

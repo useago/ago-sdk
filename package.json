@@ -152,7 +152,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint \"src/**/*.{ts,tsx}\" --max-warnings 0",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "react-markdown": "^9.0.0",
@@ -177,6 +178,7 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.0",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@rrweb/record": "2.2.2",
     "@types/node": "^20.0.0",
     "@types/react": "^18.0.0",

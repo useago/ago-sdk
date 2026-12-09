@@ -155,6 +155,10 @@ export interface AgoRoute {
  * For a large route table, `{ catalogue: "onDemand" }` keeps the descriptions
  * out of every message.
  *
+ * On a site where every link loads a new page (a React island on WordPress or
+ * PrestaShop), pass `null` instead of `navigate`: the SDK loads the page at the
+ * turn's pause point and resumes the turn on the next page.
+ *
  * Without a URL bar (React Native), say where the user is with `getCurrentPath`:
  *
  * ```tsx
@@ -166,7 +170,7 @@ export interface AgoRoute {
  * ```
  */
 export function useAgoNavigation(
-  navigate: (path: string) => void,
+  navigate: ((path: string) => void) | null,
   routes: AgoRoute[],
   opts?: AgoNavigationOptions
 ): void {
@@ -180,23 +184,31 @@ export function useAgoNavigation(
   // By value: an inline `opts` is a new object every render.
   const catalogue = opts?.catalogue;
   const hasGetCurrentPath = !!opts?.getCurrentPath;
+  const hasNavigate = !!navigate;
+  const fullPageLoad = opts?.fullPageLoad;
+  const prerender = opts?.prerender;
+  const viewTransition = opts?.viewTransition;
 
   useEffect(() => {
     client.registerNavigationFunction(
-      (path) => navigateRef.current(path),
+      // `null`: a multi-page site, where the SDK loads the page itself.
+      hasNavigate ? (path) => navigateRef.current?.(path) : null,
       routes,
       {
         catalogue: catalogue === "onDemand" ? "onDemand" : "inline",
         getCurrentPath: hasGetCurrentPath
           ? () => getCurrentPathRef.current?.()
           : undefined,
+        fullPageLoad,
+        prerender,
+        viewTransition,
       }
     );
 
     return () => {
       client.unregisterNavigationFunction();
     };
-  }, [client, routes, catalogue, hasGetCurrentPath]);
+  }, [client, routes, catalogue, hasGetCurrentPath, hasNavigate, fullPageLoad, prerender, viewTransition]);
 }
 
 /**

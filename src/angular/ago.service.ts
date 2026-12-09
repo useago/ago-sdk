@@ -210,13 +210,16 @@ export class AgoService {
 
   /** Register navigation routes */
   registerNavigationFunction(
-    navigate: (path: string) => void,
+    navigate: ((path: string) => void) | null,
     routes: AgoRoute[],
     opts?: AgoNavigationOptions
   ): void {
     this.client.registerNavigationFunction(navigate, routes, {
       catalogue: opts?.catalogue === "onDemand" ? "onDemand" : "inline",
       getCurrentPath: opts?.getCurrentPath,
+      fullPageLoad: opts?.fullPageLoad,
+      prerender: opts?.prerender,
+      viewTransition: opts?.viewTransition,
     });
   }
 
