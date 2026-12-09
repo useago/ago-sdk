@@ -294,6 +294,29 @@ the microphone and cancels any pending transcription.
 await ago.sendMessage("Escalate this", { agentId: "human-handoff" });
 ```
 
+### Visitor email
+
+A permission can require anonymous visitors to give their email before their
+first message. Sending then fails with code `visitor_email_required`: ask for
+the email, save it, and send again. `mountChatWidget` does this for you.
+
+```ts
+import { AgoApiError } from "@useago/sdk";
+
+try {
+  await ago.sendMessage(text);
+} catch (err) {
+  if (err instanceof AgoApiError && err.code === "visitor_email_required") {
+    await ago.submitVisitorEmail(await askVisitorForEmail()); // 400 if invalid
+    await ago.sendMessage(text);
+  }
+}
+```
+
+`getConfig()` tells you beforehand (`visitorEmailRequired`), and returns the
+email already given (`visitorEmail`) to prefill your ticket form. The address
+is contact information only: it never identifies the visitor or grants access.
+
 ---
 
 ## 3. Conversations
@@ -630,9 +653,12 @@ Prefer callbacks over raw events? See the
 - `submitToolCallForm(toolCallId, formData)`
 - `confirmToolCall(toolCallId)` · `rejectToolCall(toolCallId)`
 - `getConfig()` → `Promise<SdkConfig>`: the tenant's per-permission agents,
-  ticket form (`ticketForm`), file-attachment and speech-to-text flags (`GET /config`)
+  ticket form (`ticketForm`), file-attachment and speech-to-text flags, and the
+  [visitor email](#visitor-email) state (`visitorEmailRequired`, `visitorEmail`) (`GET /config`)
 - `createTicket({ subject, body, priority?, typology?, conversationId?, email?, customFields?, files?, ticketFormId? })`
   → `Promise<{ id, url? }>`: file a support ticket (`POST /tickets`, multipart)
+- `submitVisitorEmail(email)` → `Promise<string>`: save an anonymous visitor's
+  email (`POST /visitor-email`), see [Visitor email](#visitor-email)
 - `getUserIdentity()` → `{ email?, hasJwt }`: how the client identifies the
   visitor (the ticket form asks for an email when it has neither)
 - `submitFormCollector(name, values, conversationId?)` → `Promise<unknown>`:

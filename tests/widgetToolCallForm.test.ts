@@ -5,6 +5,7 @@ import type {
   TicketForm,
   ToolCallData,
 } from "../src/client/types";
+import { AgoApiError } from "../src/client/errors";
 import { createMockClient } from "../src/testing/createMockClient";
 import { mountChatWidget } from "../src/widget/createChatWidget";
 
@@ -794,4 +795,130 @@ it('refreshes embed wrapper text without remounting the third-party form or resu
     expect(m.root.textContent).toContain('Your form has been submitted successfully.');
     expect(submitted).toHaveBeenCalledTimes(1);
   } finally { m.cleanup(); }
+});
+
+describe("visitor email gate", () => {
+  const anonymous = { getUserIdentity: () => ({ email: undefined, hasJwt: false }) };
+  const refused = () =>
+    new AgoApiError("An email address is required", "visitor_email_required", 403, "permission_error");
+
+  it("asks for the email when the first message is refused, sends it again, and prefills the ticket form", async () => {
+    const sendMessage = vi.fn().mockRejectedValueOnce(refused()).mockResolvedValue(answer());
+    const submitVisitorEmail = vi.fn(async (email: string) => email);
+    const createTicket = vi.fn(async () => ({ id: "t-1" }));
+    const m = mount({}, { ...anonymous, sendMessage, submitVisitorEmail, createTicket });
+    const gate = () => m.root.querySelector<HTMLFormElement>(".ago-visitor-email");
+
+    await m.widget.sendMessage("help");
+    await flush();
+    expect(gate()).not.toBeNull();
+    // The refusal is a question to the visitor, not an error.
+    expect(m.root.textContent).not.toContain("An email address is required");
+    // Their message stays on screen, and the email is the only thing left to type.
+    const userBubbles = () => m.root.querySelectorAll(".ago-message--user");
+    expect(userBubbles()).toHaveLength(1);
+    expect(m.composer().style.display).toBe("none");
+
+    type(m.input("ago-visitor-email"), "not-an-email");
+    gate()!.requestSubmit();
+    await flush();
+    expect(submitVisitorEmail).not.toHaveBeenCalled();
+    expect(gate()!.textContent).toContain("Please enter a valid email address");
+
+    type(m.input("ago-visitor-email"), " jane@exmaple.test ");
+    gate()!.requestSubmit();
+    await flush();
+    await flush();
+    expect(submitVisitorEmail).toHaveBeenCalledWith("jane@exmaple.test");
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage.mock.calls[1][0]).toBe("help");
+    expect(gate()).toBeNull();
+    expect(userBubbles()).toHaveLength(1);
+
+    // The ticket form starts from the given email and lets the visitor correct it.
+    const email = m.input("ago-ticket-email");
+    expect(email.value).toBe("jane@exmaple.test");
+    type(email, "jane@example.test");
+    m.submitBtn().click();
+    await flush();
+    await flush();
+    expect(createTicket).toHaveBeenCalledWith(expect.objectContaining({ email: "jane@example.test" }));
+    m.cleanup();
+  });
+
+  it.each(["inline", "bubble"] as const)(
+    "asks for the email before the visitor types when the config requires it (%s)",
+    async (placement) => {
+      const sendMessage = vi.fn(async () => answer());
+      const submitVisitorEmail = vi.fn(async (email: string) => email);
+      const m = mount(
+        { placement },
+        {
+          ...anonymous,
+          sendMessage,
+          submitVisitorEmail,
+          getConfig: async () => ({ ...config, visitorEmailRequired: true }),
+        },
+      );
+      await flush();
+      const gate = () => m.root.querySelector<HTMLFormElement>(".ago-visitor-email");
+      expect(gate()).not.toBeNull();
+      if (placement === "bubble") {
+        expect(gate()!.closest(".ago-chat-widget__home")).not.toBeNull();
+      }
+      expect(m.composer().style.display).toBe("none");
+
+      type(m.input("ago-visitor-email"), "jane@example.test");
+      gate()!.requestSubmit();
+      await flush();
+      expect(submitVisitorEmail).toHaveBeenCalledWith("jane@example.test");
+      expect(gate()).toBeNull();
+      expect(m.composer().style.display).not.toBe("none");
+      expect(sendMessage).not.toHaveBeenCalled();
+      m.cleanup();
+    },
+  );
+
+  it("translates the email card on a language change, keeping what was typed", async () => {
+    const m = mount({}, { ...anonymous, getConfig: async () => ({ ...config, visitorEmailRequired: true }) });
+    await flush();
+    const gate = () => m.root.querySelector<HTMLFormElement>(".ago-visitor-email")!;
+    expect(gate().textContent).toContain("Before we start");
+    type(m.input("ago-visitor-email"), "jane@");
+    gate().requestSubmit();
+    await flush();
+
+    m.client.__emitEvent("config:changed", { language: "fr" });
+    await flush();
+    expect(gate().textContent).toContain("Avant de commencer");
+    expect(gate().textContent).toContain("Veuillez entrer une adresse email valide");
+    expect(m.input("ago-visitor-email").value).toBe("jane@");
+    m.cleanup();
+  });
+
+  it("keeps the gate open when the email cannot be saved", async () => {
+    const sendMessage = vi.fn().mockRejectedValue(refused());
+    const submitVisitorEmail = vi.fn(async () => {
+      throw new Error("offline");
+    });
+    const m = mount({}, { ...anonymous, sendMessage, submitVisitorEmail });
+    await m.widget.sendMessage("help");
+    await flush();
+    type(m.input("ago-visitor-email"), "jane@example.test");
+    m.root.querySelector<HTMLFormElement>(".ago-visitor-email")!.requestSubmit();
+    await flush();
+    expect(m.root.querySelector(".ago-visitor-email")!.textContent).toContain("Your email could not be saved");
+    expect(m.input("ago-visitor-email").disabled).toBe(false);
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    m.cleanup();
+  });
+
+  it("prefills the ticket form with the email given in an earlier visit", async () => {
+    const m = mount({}, { ...anonymous, getConfig: async () => ({ ...config, visitorEmail: "given@example.test" }) });
+    await m.widget.sendMessage("help");
+    await flush();
+    await flush();
+    expect(m.input("ago-ticket-email").value).toBe("given@example.test");
+    m.cleanup();
+  });
 });

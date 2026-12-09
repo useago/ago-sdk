@@ -182,6 +182,8 @@ interface RawSdkConfig {
   proactive?: { enabled?: boolean };
   live_handoff?: { enabled?: boolean };
   remote_assist?: { enabled?: boolean };
+  visitor_email_required?: boolean;
+  visitor_email?: string | null;
 }
 
 /**
@@ -1946,7 +1948,23 @@ export class AgoClient {
       proactive: { enabled: !!raw.proactive?.enabled },
       liveHandoff: { enabled: !!raw.live_handoff?.enabled },
       remoteAssist: { enabled: !!raw.remote_assist?.enabled },
+      visitorEmailRequired: !!raw.visitor_email_required,
+      visitorEmail: raw.visitor_email || undefined,
     };
+  }
+
+  /**
+   * Give the email of an anonymous visitor (`POST /api/sdk/v1/visitor-email`).
+   * Required before their first message when their permission asks for it:
+   * sending then fails with code `visitor_email_required`. Resolves to the
+   * saved address; an invalid one rejects with a 400 `AgoApiError`.
+   */
+  async submitVisitorEmail(email: string): Promise<string> {
+    const saved = await this.httpClient.post<{ email: string }>(
+      "/api/sdk/v1/visitor-email",
+      { email },
+    );
+    return saved.email;
   }
 
   /**

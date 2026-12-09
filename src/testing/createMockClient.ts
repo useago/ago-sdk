@@ -92,7 +92,9 @@ export function createMockClient(
       proactive: { enabled: false },
       liveHandoff: { enabled: false },
       remoteAssist: { enabled: false },
+      visitorEmailRequired: false,
     }),
+    submitVisitorEmail: async (email: string) => email,
     setConversationVisible: () => undefined,
     getHandoff: () => null,
     createTicket: async () => ({

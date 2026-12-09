@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { AgoClient } from "../src/client/AgoClient";
+import { AgoApiError } from "../src/client/errors";
 import { AgoProvider } from "../src/react/context/AgoContext";
 import {
   ChatWidget,
@@ -111,6 +112,8 @@ function createDrivableClient() {
     sendMessage,
     stop,
     getMessages: vi.fn(async () => []),
+    getUserIdentity: () => ({ email: undefined, hasJwt: false }),
+    getConfig: vi.fn(async () => ({ visitorEmailRequired: false })),
   } as unknown as AgoClient;
   return {
     client,
@@ -950,5 +953,114 @@ describe("ChatWidget sheet", () => {
 
     await unmount();
     client.destroy();
+  });
+});
+
+describe("ChatWidget visitor email", () => {
+  const setValue = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+    const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
+  async function mount(
+    client: AgoClient,
+    props: React.ComponentProps<typeof ChatWidget> = {},
+  ) {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <AgoProvider client={client}>
+          <ChatWidget {...props} />
+        </AgoProvider>,
+      );
+    });
+    const composer = () => container.querySelector<HTMLTextAreaElement>("textarea")!;
+    const composerShown = () => composer().closest<HTMLElement>("[style*='display: none']") === null;
+    const card = () => container.querySelector<HTMLFormElement>(".ago-visitor-email");
+    const submitEmail = async (email: string) => {
+      await act(async () => {
+        setValue(card()!.querySelector("input")!, email);
+        card()!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+    };
+    const cleanup = async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      client.destroy();
+    };
+    return { container, composer, composerShown, card, submitEmail, cleanup };
+  }
+
+  function requiringClient() {
+    const client = new AgoClient({ baseUrl: "https://example.test" });
+    vi.spyOn(client, "getConfig").mockResolvedValue({
+      visitorEmailRequired: true,
+    } as Awaited<ReturnType<AgoClient["getConfig"]>>);
+    const submit = vi.spyOn(client, "submitVisitorEmail").mockImplementation(async (e) => e);
+    return { client, submit };
+  }
+
+  it("asks for the email before the first message, then opens the composer", async () => {
+    const { client, submit } = requiringClient();
+    const w = await mount(client);
+
+    expect(w.card()).not.toBeNull();
+    expect(w.composerShown()).toBe(false);
+
+    await w.submitEmail("jane@example.com");
+
+    expect(submit).toHaveBeenCalledWith("jane@example.com");
+    expect(w.card()).toBeNull();
+    expect(w.composerShown()).toBe(true);
+    await w.cleanup();
+  });
+
+  it("lets a visitor continue a conversation they already have", async () => {
+    const { client } = requiringClient();
+    vi.spyOn(client, "getMessages").mockResolvedValue([]);
+    const w = await mount(client, { conversationId: "conv-1" });
+
+    expect(w.card()).toBeNull();
+    expect(w.composerShown()).toBe(true);
+    await w.cleanup();
+  });
+
+  it("does not read the config for a visitor whose email is known", async () => {
+    const client = new AgoClient({ baseUrl: "https://example.test", userEmail: "jane@example.com" });
+    const getConfig = vi.spyOn(client, "getConfig");
+    const w = await mount(client);
+
+    expect(getConfig).not.toHaveBeenCalled();
+    await w.cleanup();
+  });
+
+  it("asks when the server refuses the message, keeping what was typed", async () => {
+    const client = new AgoClient({ baseUrl: "https://example.test" });
+    vi.spyOn(client, "getConfig").mockRejectedValue(new Error("offline"));
+    vi.spyOn(client, "submitVisitorEmail").mockImplementation(async (e) => e);
+    vi.spyOn(client, "sendMessage").mockRejectedValue(
+      new AgoApiError("An email address is required", "visitor_email_required", 403, "permission_error"),
+    );
+    const w = await mount(client);
+    expect(w.card()).toBeNull();
+
+    await act(async () => setValue(w.composer(), "Where is my order?"));
+    await act(async () => {
+      w.composer().closest("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+
+    expect(w.card()).not.toBeNull();
+    expect(w.container.querySelector("[role=alert]")?.textContent ?? "").not.toContain("email address is required");
+    expect(w.composerShown()).toBe(false);
+
+    await w.submitEmail("jane@example.com");
+
+    expect(w.card()).toBeNull();
+    expect(w.composerShown()).toBe(true);
+    expect(w.composer().value).toBe("Where is my order?");
+    await w.cleanup();
   });
 });

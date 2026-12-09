@@ -488,6 +488,13 @@ export interface SdkConfig {
   liveHandoff: { enabled: boolean };
   /** Remote assistance is on for the tenant. `false` on older backends. */
   remoteAssist: { enabled: boolean };
+  /**
+   * The anonymous visitor must give their email (`submitVisitorEmail`) before
+   * starting a conversation. `false` on older backends.
+   */
+  visitorEmailRequired: boolean;
+  /** The email the anonymous visitor already gave, to prefill a ticket form. */
+  visitorEmail?: string;
 }
 
 /** Input of `AgoClient.createTicket` (`POST /api/sdk/v1/tickets`). */

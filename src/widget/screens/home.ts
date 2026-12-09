@@ -24,6 +24,8 @@ export interface HomeScreenHandle {
   composerSlot: HTMLDivElement;
   /** Re-evaluate the starters grid columns after a resize. */
   syncColumns: () => void;
+  /** Show a form (the visitor email) in place of the home content, or restore it with `null`. */
+  setGate: (el: HTMLElement | null) => void;
   /** Mark a starter as pending (dims the others) or clear it with `null`. */
   setPending: (starter: ConversationStarter | null) => void;
   /**
@@ -259,7 +261,19 @@ export function buildHomeScreen(opts: HomeScreenOptions): HomeScreenHandle {
     }
   };
 
-  return { el: root, composerSlot, syncColumns, setPending, setContent };
+  let gate: HTMLElement | null = null;
+  const setGate = (el: HTMLElement | null): void => {
+    if (gate === el) return;
+    gate?.remove();
+    gate = el;
+    inner.style.display = el ? "none" : "flex";
+    if (el) {
+      el.style.margin = "auto";
+      root.appendChild(el);
+    }
+  };
+
+  return { el: root, composerSlot, syncColumns, setPending, setContent, setGate };
 }
 
 /** Muted color shared by the home and history empty states. */

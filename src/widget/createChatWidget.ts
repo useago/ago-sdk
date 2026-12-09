@@ -1,6 +1,6 @@
 import { uiCatalog, withOverrides } from "../i18n";
 import { AgoClient } from "../client/AgoClient";
-import { AgoError } from "../client/errors";
+import { AgoApiError, AgoError } from "../client/errors";
 import type {
   AgoClientEvents,
   AgoConfig,
@@ -8,6 +8,7 @@ import type {
   Conversation,
   FeedbackRating,
   FeedbackReason,
+  SdkConfig,
   SdkHomePageConfig,
   SdkWidgetStarter,
   TicketForm,
@@ -64,6 +65,7 @@ import {
   type MessageFeedbackState,
 } from "./renderFeedback";
 import { renderFormNotice, renderMessage } from "./renderMessage";
+import { createVisitorEmailGate, type VisitorEmailGate } from "./renderVisitorEmailGate";
 import {
   handoffStatusText,
   markerText,
@@ -689,8 +691,15 @@ export function mountChatWidget(
 
   ensureKeyframes();
 
+  let mountConfigPromise: Promise<SdkConfig> | undefined;
+  /** One config request on mount, shared by speech to text, the home content and the email check. */
+  function mountConfig(): Promise<SdkConfig> {
+    mountConfigPromise ??= client.getConfig();
+    return mountConfigPromise;
+  }
+
   if (options.speechToText) {
-    void client.getConfig().then((config) => {
+    void mountConfig().then((config) => {
       if (!destroyed) setSpeechToTextEnabled(config.permissions.some((p) => p.speechToTextEnabled));
     }).catch(() => { /* Keep dictation hidden when availability cannot be checked. */ });
   }
@@ -1075,6 +1084,18 @@ export function mountChatWidget(
   const identityEmail = toolCallFormOptions.userEmail ?? identity.email;
   // No email and no JWT: the SDK cannot name the reporter, so the form asks.
   const requireEmail = !identityEmail && !identity.hasJwt;
+  // The email an anonymous visitor already gave: it prefills the ticket form.
+  let visitorEmail: string | undefined;
+  // The visitor's permission asks for their email before a new conversation:
+  // known from the config on mount, or from the server refusing a message.
+  let emailRequired = false;
+  let emailGate: VisitorEmailGate | null = null;
+  // A message the server refused for the missing email, sent once it is given.
+  let heldSend: {
+    content: string;
+    files?: File[];
+    sendOptions?: { agentId?: string };
+  } | null = null;
   let ticketForm: TicketForm | null = null;
   let ticketFormError = false;
   let ticketFormPromise: Promise<void> | undefined;
@@ -1106,6 +1127,7 @@ export function mountChatWidget(
       const permission = config.permissions[0];
       ticketForm = permission?.ticketForm ?? null;
       fileAttachmentsEnabled = !!permission?.fileAttachmentsEnabled;
+      visitorEmail ??= config.visitorEmail;
       ticketFormError = false;
       for (const entry of toolCallViews.values()) {
         if (entry.kind === "embed") {
@@ -1116,6 +1138,9 @@ export function mountChatWidget(
           continue;
         }
         if (entry.kind === "static") continue;
+        if (requireEmail && visitorEmail && !entry.state.email && !entry.state.submitted) {
+          entry.state.email = visitorEmail;
+        }
         if (ticketForm && !entry.hydrated) {
           hydrateTicketFormState(entry.state, entry.call.ticket, ticketForm);
           entry.hydrated = true;
@@ -1147,6 +1172,7 @@ export function mountChatWidget(
     for (const entry of toolCallViews.values()) {
       if (entry.kind === "static") entry.el.replaceChildren(renderTicketDenied(toolCallLabels.notAllowed));
     }
+    emailGate?.relabel();
     Object.assign(feedbackLabels, withOverrides(text.feedback, feedbackOptions?.labels as Partial<FeedbackLabels>));
     feedbackLabels.reasons = withOverrides(text.feedback.reasons, feedbackOptions?.labels?.reasons);
     placeholder = options.placeholder ?? (isBubble ? labels.askQuestion : text.common.placeholder);
@@ -1273,7 +1299,7 @@ export function mountChatWidget(
       });
       entry = { kind: "embed", state, view, call };
     } else {
-      const state = createTicketFormState(call.ticket, ticketForm, identityEmail ?? "");
+      const state = createTicketFormState(call.ticket, ticketForm, identityEmail ?? visitorEmail ?? "");
       const done = submittedTicketOf(call);
       if (done) state.submitted = done;
       const view = createTicketFormView({
@@ -1299,6 +1325,8 @@ export function mountChatWidget(
           }),
         onCreated: (result, formState) => {
           submittedToolCalls.add(call.id);
+          // The server keeps the address typed here: the next ticket starts from it.
+          if (requireEmail && formState.email.trim()) visitorEmail = formState.email.trim();
           const customFields = Object.entries(formState.customFields).map(
             ([id, value]) => ({ id, value }),
           );
@@ -1388,6 +1416,12 @@ export function mountChatWidget(
   // "ticket created" card (with a way to start over) once the ticket exists.
   let blockedCard: HTMLDivElement | undefined;
   function syncBlockedCard(): void {
+    // The email is the only thing the visitor can do until it is saved.
+    if (emailGateVisible()) {
+      inputRow.style.display = "none";
+      blockedCard?.remove();
+      return;
+    }
     const hasPendingForm = messages.some((m) =>
       m.toolCalls?.some((tc) => tc.type === "form"),
     );
@@ -1611,6 +1645,7 @@ export function mountChatWidget(
   }
 
   function render(): void {
+    homeScreen?.setGate(emailGateVisible() && emailGateOnHome() ? emailGateElement() : null);
     updateMessageList(renderAll);
     // Block the input only while the agent is generating the main answer. Once the
     // answer is done (status DONE) it re-enables, even though the stream stays open
@@ -1652,7 +1687,7 @@ export function mountChatWidget(
           wrap.appendChild(spinner);
           listEl.appendChild(wrap);
         }
-      } else if (welcomeMode === "static") {
+      } else if (welcomeMode === "static" && !emailGateVisible()) {
         // In streaming mode the empty state stays blank: the greeting plays as a
         // real assistant bubble (see streamWelcome), so there are no messages to
         // show only for the brief moment before the first token arrives.
@@ -1686,6 +1721,7 @@ export function mountChatWidget(
       alert.classList.add("ago-ticket-form-config-error");
       listEl.appendChild(alert);
     }
+    if (emailGateVisible() && !emailGateOnHome()) listEl.appendChild(emailGateElement());
     if (errorMessage) {
       if (isBubble) {
         listEl.appendChild(buildEmbedAlert(labels.errorTitle, errorMessage));
@@ -1753,7 +1789,7 @@ export function mountChatWidget(
     // it so the user can reply without clicking back in. Skipped on a compact
     // viewport: there, focusing the textarea re-opens the on-screen keyboard
     // after EVERY reply, covering the answer the user is trying to read.
-    if (!isCompact()) focus();
+    if (!isCompact()) focusComposer();
   };
   const onComplete = (message: AgoMessage): void => {
     const idx = messages.findIndex(
@@ -2044,6 +2080,21 @@ export function mountChatWidget(
       // Keep the exposed thread list current (new thread, bumped last-message date).
       if (loadThreads) void refreshThreads();
     } catch (err) {
+      if (err instanceof AgoApiError && err.code === "visitor_email_required") {
+        isLoading = false;
+        // The visitor's message stays on screen: it is sent once they give their email.
+        messages = messages.filter(
+          (m) => m.id !== `temp-assistant-${stamp}` && !m.id.startsWith("held-"),
+        );
+        const held = messages.find((m) => m.id === `temp-user-${stamp}`);
+        if (held) held.id = `held-user-${stamp}`;
+        emailRequired = true;
+        heldSend = { content: trimmed, files, sendOptions };
+        render();
+        jumpToLatest();
+        focusEmailGate();
+        return;
+      }
       errorMessage =
         err instanceof Error ? err.message : text.common.sendFailed;
       isLoading = false;
@@ -2054,6 +2105,47 @@ export function mountChatWidget(
       restoreDraft(trimmed, files);
       render();
     }
+  }
+
+  /** A new conversation waits for the email; one the visitor already has does not. */
+  function emailGateVisible(): boolean {
+    return emailRequired && (heldSend !== null || !conversationId);
+  }
+
+  /** Before any message, the bubble shows the email in place of its home screen. */
+  function emailGateOnHome(): boolean {
+    return isBubble && screen === "home" && heldSend === null;
+  }
+
+  function emailGateElement(): HTMLElement {
+    emailGate ??= createVisitorEmailGate({
+      labels: toolCallLabels,
+      submit: async (email) => {
+        visitorEmail = await client.submitVisitorEmail(email);
+        emailRequired = false;
+        emailGate = null;
+        const held = heldSend;
+        heldSend = null;
+        messages = messages.filter((m) => !m.id.startsWith("held-"));
+        render();
+        if (held) {
+          await send(held.content, held.files, held.sendOptions);
+        } else {
+          focusComposer();
+          maybeSendWidgetStarter();
+        }
+      },
+    });
+    return emailGate.el;
+  }
+
+  function focusEmailGate(): void {
+    emailGateElement().querySelector("input")?.focus({ preventScroll: true });
+  }
+
+  function focusComposer(): void {
+    if (emailGateVisible()) focusEmailGate();
+    else focus();
   }
 
   // Stop the turn being generated (the Stop button, and `widget.stop()`). The
@@ -2167,6 +2259,7 @@ export function mountChatWidget(
     pendingUpdate = null;
     messages = [];
     errorMessage = null;
+    heldSend = null;
     formNotices.length = 0;
     feedbackStates.clear();
     clearToolCallViews();
@@ -2189,6 +2282,7 @@ export function mountChatWidget(
     client._followUser?.(null);
     messages = [];
     errorMessage = null;
+    heldSend = null;
     formNotices.length = 0;
     feedbackStates.clear();
     clearToolCallViews();
@@ -2235,7 +2329,7 @@ export function mountChatWidget(
   async function applyHomeConfig(): Promise<void> {
     let home: SdkHomePageConfig | undefined;
     try {
-      const config = await client.getConfig();
+      const config = await mountConfig();
       // The hosted widget reads the first permission's home page too.
       home = config.permissions[0]?.homePage;
     } catch {
@@ -2268,6 +2362,8 @@ export function mountChatWidget(
   function maybeSendWidgetStarter(): void {
     const starter = widgetStarter;
     if (!starter || destroyed) return;
+    // Kept for once the visitor has given their email.
+    if (emailRequired) return;
     // Nobody has opened the panel: hold it rather than spend a turn on a
     // visitor who never clicks the launcher. openPanel() calls back here.
     if (!panelOpen) return;
@@ -2356,6 +2452,22 @@ export function mountChatWidget(
     }, 150);
   }
 
+  // An anonymous visitor may have to give their email first: ask on the first
+  // screen rather than after they have typed a question.
+  if (!identity.email) {
+    mountConfig()
+      .then((config) => {
+        if (destroyed) return;
+        visitorEmail ??= config.visitorEmail;
+        if (!config.visitorEmailRequired || emailRequired) return;
+        emailRequired = true;
+        render();
+      })
+      .catch(() => {
+        /* The server still refuses the first message, which opens the same form. */
+      });
+  }
+
   if (isBubble) {
     showScreen("home");
     render();
@@ -2378,7 +2490,7 @@ export function mountChatWidget(
     // On a mobile viewport the inline card is a compact launcher; don't auto-focus
     // it (that would pop the keyboard and morph to full screen on load). Focus
     // happens on genuine user engagement instead (pointerdown / focusin).
-    if (!(inlineFullscreen && mobileMQ?.matches)) focus();
+    if (!(inlineFullscreen && mobileMQ?.matches)) focusComposer();
     // Resuming a thread loads its real history; otherwise (a fresh visit) play the
     // streamed greeting if one was configured. `conversationId` is the fresh-visit
     // gate: it's set only when an explicit id or a stored last-active thread exists.
@@ -2606,7 +2718,7 @@ export function mountChatWidget(
     // doing nothing would drop focus to <body> and restart Tab at the top of the
     // host page). On desktop, keep focusing the input as before.
     if (isCompact()) container.focus({ preventScroll: true });
-    else focus();
+    else focusComposer();
     // The hosted widget only creates its iframe on the first open, so its
     // opening message costs nothing on a page nobody clicks. Same here.
     maybeSendWidgetStarter();
@@ -2977,7 +3089,7 @@ export function mountChatWidget(
       // The widget may have been destroyed while the transition was running.
       if (destroyed) return;
       scrollMessagesToEnd();
-      focus();
+      focusComposer();
     });
     scrollMessagesToEnd();
     onOpen?.();

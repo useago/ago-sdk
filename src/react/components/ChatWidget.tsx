@@ -4,10 +4,13 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import type { AgoClient } from "../../client/AgoClient";
+import { AgoApiError } from "../../client/errors";
+import { mergeToolCallFormLabels } from "../../widget/toolCallLabels";
 import {
   createFormCollector,
   loadFormCollector,
@@ -30,6 +33,7 @@ import { ChatInput } from "./ChatInput";
 import type { SpeechToTextOptions } from "../../widget/speechToText";
 import { Message, StreamingDots } from "./Message";
 import { MessageFeedback, type MessageFeedbackProps } from "./MessageFeedback";
+import { VisitorEmailCard } from "./VisitorEmailCard";
 
 export interface ChatWidgetProps {
   /** The AGO client instance. If omitted, reads from AgoProvider context. */
@@ -196,6 +200,43 @@ export const ChatWidget = forwardRef<ChatWidgetHandle, ChatWidgetProps>(
     client,
     conversationId: initialConversationId,
   });
+
+  // An anonymous visitor may have to give their email before a new
+  // conversation: known from the config on mount, or from the server refusing
+  // their message (whose text the composer then keeps).
+  const [emailAsk, setEmailAsk] = useState<"config" | "refused" | null>(null);
+  const emailLabels = useMemo(() => mergeToolCallFormLabels(text.form, undefined), [text]);
+  useEffect(() => {
+    if (!resolvedClient || resolvedClient.getUserIdentity().email) return;
+    let cancelled = false;
+    resolvedClient
+      .getConfig()
+      .then((config) => {
+        if (!cancelled && config.visitorEmailRequired) {
+          setEmailAsk((current) => current ?? "config");
+        }
+      })
+      .catch(() => {
+        /* The server still refuses the first message, which opens the same card. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedClient]);
+  const emailRefused =
+    error instanceof AgoApiError && error.code === "visitor_email_required";
+  useEffect(() => {
+    if (emailRefused) setEmailAsk("refused");
+  }, [emailRefused]);
+  // A conversation the visitor already has goes on without it.
+  const emailGateVisible =
+    emailAsk === "refused" ||
+    (emailAsk === "config" && !initialConversationId && messages.length === 0);
+  const submitVisitorEmail = async (email: string) => {
+    if (!resolvedClient) return;
+    await resolvedClient.submitVisitorEmail(email);
+    setEmailAsk(null);
+  };
 
   // Install the conversational form collectors for the widget's lifetime.
   // Inline configs (with `schema`) are built synchronously; name-only entries are
@@ -708,7 +749,15 @@ export const ChatWidget = forwardRef<ChatWidgetHandle, ChatWidgetProps>(
           backgroundColor: "#fbfbfb",
         }}
       >
-        {messages.length === 0 ? (
+        {emailGateVisible ? (
+          <div style={{ display: "flex", minHeight: "100%" }}>
+            <VisitorEmailCard
+              labels={emailLabels}
+              onSubmit={submitVisitorEmail}
+              autoFocus={emailAsk === "refused"}
+            />
+          </div>
+        ) : messages.length === 0 ? (
           <div
             style={{
               textAlign: "center",
@@ -748,7 +797,7 @@ export const ChatWidget = forwardRef<ChatWidgetHandle, ChatWidgetProps>(
 
         {showingActivity && <ActivityLine label={activityLabel ?? ""} />}
 
-        {error && (
+        {error && !emailRefused && (
           <div
             role="alert"
             style={{
@@ -812,7 +861,9 @@ export const ChatWidget = forwardRef<ChatWidgetHandle, ChatWidgetProps>(
         )}
       </div>
 
-      {/* Input */}
+      {/* Input. Kept mounted under the email card so a refused message
+          stays in the draft. */}
+      <div style={{ display: emailGateVisible ? "none" : "contents" }}>
       <ChatInput
         onSend={handleSend}
         onStop={allowStop ? () => void stop() : undefined}
@@ -823,6 +874,7 @@ export const ChatWidget = forwardRef<ChatWidgetHandle, ChatWidgetProps>(
         client={resolvedClient ?? undefined}
         scopeKey={`${initialConversationId ?? messages[0]?.conversationId ?? ""}:${sheet.state}`}
       />
+      </div>
     </div>
   );
 });

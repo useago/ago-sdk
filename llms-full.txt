@@ -2915,6 +2915,7 @@ may be reworded in any release.
 | `function_invalid_registration` | `AgoError` | `registerFunction` called without a handler or schema | Use `registerFunction({ name, parameters, handler })` |
 | `function_error` | `AgoFunctionError` | a registered client function threw | Inspect `functionName` and `originalError` |
 | `feedback_no_message` | `AgoError` | `submitConversationFeedback` on a conversation with no answer to attach the report to | Send a message first, or pass `details.lastMessageId` |
+| `visitor_email_required` | `AgoApiError` (403) | the visitor's permission asks anonymous visitors for their email before their first message | Call `submitVisitorEmail(email)`, then send again. `mountChatWidget` does it for you. See [Visitor email](core.md#visitor-email) |
 | `missing_client` | `AgoError` | a React hook was used without a client | Pass `options.client` or wrap the app in `<AgoProvider>` |
 | `remote_assist_invalid_mask` | `AgoError` | a `remoteAssist.screenshot.mask` or `remoteAssist.liveView.mask` selector does not parse. No screenshot is taken (the support agent sees the message), or the live view stays off (logged on the console) | Fix the selector |
 | `remote_assist_screenshot_unavailable` | `AgoError` | the screenshot renderer could not load (blocked chunk, no browser) | Serve the SDK's lazy chunks next to the main file, or pass `remoteAssist.screenshot.capture` |

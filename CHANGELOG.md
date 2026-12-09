@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Visitor email.** When the visitor's permission asks anonymous visitors for their email, `mountChatWidget` (all placements) and `<ChatWidget>` ask for it before a new conversation, in place of the home screen or the composer. Continuing an existing conversation is not affected. For a visitor without `userEmail`, the widget now reads `GET /api/sdk/v1/config` once on mount to know; speech to text shares that request. A message refused for the missing email is held and sent once the email is saved (`<ChatWidget>` keeps it in the composer instead). The ticket form then starts from that email, still editable. For a custom UI: the `visitor_email_required` error code, `client.submitVisitorEmail(email)`, and `visitorEmailRequired` / `visitorEmail` on `getConfig()`. Labels in six languages. Needs an AGO backend with the visitor email setting; older backends never ask. See [Visitor email](docs/general/core.md#visitor-email).
+
 ## [1.20.0] - 2026-12-08
 
 ### Added
