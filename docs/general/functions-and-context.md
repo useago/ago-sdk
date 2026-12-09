@@ -453,6 +453,11 @@ below) is not re-run on reload either: `resumePendingClientFunctions` holds it
 for `approveFunction` / `rejectFunction` and keeps the turn paused, exactly as on
 the live stream.
 
+On a site where every link loads a new page (PrestaShop, WordPress), register the
+navigation without a callback: `registerNavigationFunction(null, routes)`. The SDK
+then loads the page only once the result is submitted and the turn paused, and the
+next page resumes the turn by itself. See [Multi-page sites](multi-page-sites.md).
+
 ### Observe invocations
 
 ```ts

@@ -33,6 +33,7 @@ const skills = [
 // keep terse. Stack-agnostic, so they don't duplicate the per-stack skills.
 const concepts = [
   'docs/general/functions-and-context.md',
+  'docs/general/multi-page-sites.md',
   'docs/general/events-and-streaming.md',
   'docs/general/configuration.md',
   'docs/general/human-takeover-and-remote-assist.md',

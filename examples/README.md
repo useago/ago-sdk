@@ -12,6 +12,7 @@ Runnable example apps for `@useago/sdk`, one per stack.
 | `simple-ts/` | Vanilla TypeScript; `/bubble.html` is the floating bubble | `npm run dev` |
 | `simple-html/` | Plain HTML (no build); `bubble-widget.html` is the floating bubble; `error-watcher.html` plants three bugs and lets the agent see them (needs the local build, see the file header) | open the `.html` file |
 | `vue-widget/` | Embeddable widget in Vue | open `index.html` |
+| `simple-mpa/` | Static multi-page shop (every link reloads, like PrestaShop): the agent opens pages and the chat carries over. Uses the local build | `node examples/simple-mpa/serve.mjs` |
 
 The examples default to the public demo account, so they answer out of the box
 with no signup and no API key:

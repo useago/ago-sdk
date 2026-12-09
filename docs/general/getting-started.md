@@ -240,6 +240,7 @@ act on your app**. Everything else builds on those two ideas.
 | --- | --- | --- |
 | Run your code in the browser | `registerFunction` / `useAgoFunction` | [Functions & context](functions-and-context.md#client-side-functions) |
 | Navigate the user around | `registerNavigationFunction` / `useAgoNavigation` | [React](../frameworks/react.md#5-let-the-agent-navigate-useagonavigation) |
+| Open pages on a site where every link reloads (PrestaShop, WordPress) | widget `navigation` without `navigate` | [Multi-page sites](multi-page-sites.md) |
 | Know what the user is looking at | `setContext` / `useAgoContext` | [Functions & context](functions-and-context.md#client-context) |
 | Collect a form during the chat | `createFormCollector` / `forms` prop | [Core](core.md#conversational-forms) |
 | Use pre-built actions (toast, copy…) | `helpers` | [Functions & context](functions-and-context.md#client-side-functions) |

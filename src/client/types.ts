@@ -846,6 +846,25 @@ export interface AgoClientEvents {
    * function results and resumes automatically; listen to this to know the agent
    * is waiting on the page (e.g. to keep a "working…" indicator up).
    */
+  /**
+   * The SDK is about to load another page for the agent (`fullPageLoad`
+   * navigation), at the turn's pause point. Save any UI state you keep across
+   * pages now. `messageId` is the paused turn the next page resumes (`null` in
+   * placeholder mode, where the answer already finished).
+   */
+  "navigation:leaving": {
+    url: string;
+    conversationId: string | null;
+    messageId: string | null;
+  };
+  /**
+   * This page was opened by the agent and the SDK is about to resume the turn
+   * that opened it. Show that conversation if your panel is not on it.
+   */
+  "navigation:arrived": {
+    conversationId: string;
+    messageId: string;
+  };
   "message:waiting-client": {
     conversationId: string;
     messageId: string;

@@ -21,6 +21,7 @@ idiomatic binding (hook / composable / service / component) is also provided.
 | `defineFunction` / `withHandler` | ✅ | ✅ | ✅ | ✅ |
 | Pre-built helpers (`showToast`, …) | ✅ | ✅ `helpers` prop | ✅ | ✅ |
 | Navigation function | ✅ `registerNavigationFunction` | ✅ `useAgoNavigation` | ✅ `useAgoNavigation` | ✅ `AgoService` |
+| Multi-page sites (full page loads) | ✅ `registerNavigationFunction(null, …)`, widget `navigation` | ✅ `useAgoNavigation(null, …)` | ✅ `useAgoNavigation(null, …)` | ✅ `AgoService` |
 | Page state function | ✅ `registerPageStateFunction` | ✅ `useAgoPageState` | ✅ `useAgoPageState` | ✅ `AgoService` |
 | Auto-continue after navigation | ✅ `attachAutoContinueAfterNavigation` | ✅ `useAgoAutoContinueAfterNavigation` | ➖ core API | ✅ `enableAutoContinueAfterNavigation` |
 | Client context | ✅ `setContext` / `addDynamicContext` | ✅ `useAgoContext` | ✅ core API | ✅ core API |

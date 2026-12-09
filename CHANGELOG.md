@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Multi-page sites** (PrestaShop, WordPress, Magento: every link loads a new page). Register the navigation without a callback, `registerNavigationFunction(null, routes)`, or give `mountChatWidget` a `navigation: { routes }` option without `navigate`. When the agent opens a page, the SDK submits the result, waits for the turn to pause, then loads the page; the next page resumes the turn by itself (`POST /messages/{id}/continue`), once, with its own functions and context. Same-origin declared routes only; a call that needs approval is decided before the page changes. `resumeAfterNavigation()` and the `navigation:leaving` / `navigation:arrived` events for custom panels. See [Multi-page sites](docs/general/multi-page-sites.md).
+- The widget keeps its UI per tab across page loads (`keepUiState`, on by default with full-page navigation): open or closed, screen, unsent draft, scroll position and the last 30 messages (no attachment URLs), drawn at mount so the panel is back before the first paint. The teaser no longer pops up again mid-conversation. `createUiStateStore()` does the same for a custom panel.
+- `navigation.prerender` loads the agent's target in the background (Speculation Rules, or a prefetch link) as soon as the agent picks it, and `navigation.viewTransition` keeps the panel in place with a cross-document view transition. Both opt-in and feature-detected; only the agent's navigations animate.
+- A prerendered page stays silent: no request, stream, session, proactive signal or visit until it is shown. `isPrerendering()` and `whenActivated()` are exported.
+- `useAgoNavigation` (React, Vue) and `AgoService.registerNavigationFunction` accept `null` and pass the new options through.
+
+### Fixed
+
+- An agent's navigation on a multi-page site cut the turn: the page unloaded before the result was submitted, and the turn stayed paused forever. Calling `resumePendingClientFunctions` on the next page navigated again, in a loop.
+- `mountChatWidget`: a turn that paused on a client function and resumed lost the text written before the pause when it finished (the final message only carries the last stream's text).
+- `mountChatWidget`: an answer still running when the visitor followed a link now shows in full on the next page once it ends, instead of staying cut until the next reload. The text already on screen is kept meanwhile (the backend returns a running answer without its text).
+
 ## [1.21.0] - 2026-12-10
 
 ### Added

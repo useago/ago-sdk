@@ -23,6 +23,27 @@ export type AgoNavigationOptions = (
   | { catalogue: "onDemand" }
 ) & {
   getCurrentPath?: () => string | null | undefined;
+  /**
+   * The site reloads the whole page on navigation (PrestaShop, WordPress,
+   * Magento...). The SDK then navigates only at a clean pause point (the result
+   * is submitted and the turn paused), and resumes the turn on the next page.
+   * Defaults to `true` when no `navigate` callback is passed.
+   */
+  fullPageLoad?: boolean;
+  /**
+   * Full page loads only: load the target in the background as soon as the
+   * agent picks it, so the switch is instant. `true` prerenders (Speculation
+   * Rules), `"prefetch"` only fetches the HTML. Browsers without Speculation
+   * Rules get a `<link rel="prefetch">`. Default `false`.
+   */
+  prerender?: boolean | "prefetch";
+  /**
+   * Full page loads only: animate agent navigations with a cross-document view
+   * transition (`@view-transition { navigation: auto }`), so the chat panel
+   * stays in place. Navigations the visitor makes keep the site's own behavior.
+   * Ignored where the browser lacks it. Default `false`.
+   */
+  viewTransition?: boolean;
 };
 
 export const NAVIGATE_FUNCTION = "navigateToPage";
@@ -260,10 +281,45 @@ export function createNavigationFunction(
         };
       }
 
+      if (opts?.fullPageLoad) {
+        const target = resolveSameOrigin(path);
+        if (!target) {
+          return {
+            success: false,
+            error: `Page "${pageName}" is not on this site.`,
+          };
+        }
+        // Already there: nothing to load, the turn just goes on.
+        if (isCurrentUrl(target)) {
+          return { success: true, navigatedTo: path, alreadyOnPage: true };
+        }
+      }
+
       navigate(path);
       return { success: true, navigatedTo: path };
     },
   };
+}
+
+/**
+ * `path` as a URL on this page's origin, or `null` when it points elsewhere.
+ * A full page load only ever stays on the site it started from.
+ */
+export function resolveSameOrigin(path: string): URL | null {
+  if (typeof window === "undefined" || !window.location) return null;
+  try {
+    const url = new URL(path, window.location.href);
+    if (url.origin !== window.location.origin) return null;
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function isCurrentUrl(url: URL): boolean {
+  const here = window.location;
+  return url.pathname === here.pathname && url.search === here.search;
 }
 
 /**

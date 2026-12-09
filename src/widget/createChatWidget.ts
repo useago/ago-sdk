@@ -22,6 +22,9 @@ import {
   type LoadFormCollectorOptions,
 } from "../forms/createFormCollector";
 import { createConversationSession } from "../state/createConversationSession";
+import { createUiStateStore, type AgoUiState } from "../state/uiState";
+import { PANEL_TRANSITION_NAME } from "../utils/pageTransitions";
+import { isPrerendering, onActivated } from "../utils/prerender";
 import { attachmentsFromFiles } from "../utils/attachments";
 import { buildInput } from "./buildInput";
 import { isValidHexColor, lightenColor, readableTextColor } from "./colorUtils";
@@ -309,7 +312,18 @@ export function mountChatWidget(
   // launcher, modal on mobile); inline is the odd one out.
   const isFixedPanel = isSide || isBubble;
   const showLauncher = isFixedPanel && (options.launcher ?? true);
-  let panelOpen = isFixedPanel ? defaultOpen : true;
+
+  // Multi-page sites: the panel's UI (open, screen, draft, scroll, the last
+  // messages) is kept per tab and drawn again on the next page before its
+  // first paint. On by default when the agent's navigation loads full pages.
+  const fullPageNavigation = !!options.navigation && !options.navigation.navigate;
+  const keepUiState = options.keepUiState ?? fullPageNavigation;
+  const uiStore = keepUiState
+    ? createUiStateStore(keepUiState === true ? {} : keepUiState)
+    : undefined;
+  const restoredUi: AgoUiState | null = uiStore?.read() ?? null;
+
+  let panelOpen = isFixedPanel ? (restoredUi?.open ?? defaultOpen) : true;
   // Whether the side panel currently holds the background scroll lock (mobile,
   // full-screen only). Tracked so applyOpenState can reconcile lock/unlock.
   let panelScrollLocked = false;
@@ -361,8 +375,24 @@ export function mountChatWidget(
   // An explicit conversationId wins; otherwise resume the last active thread from
   // the front-side cache (no backend round-trip), subject to its TTL.
   let conversationId =
-    options.conversationId ?? session?.getLastActiveThread() ?? undefined;
-  let messages: AgoMessage[] = [];
+    options.conversationId ??
+    restoredUi?.conversationId ??
+    session?.getLastActiveThread() ??
+    undefined;
+  // The previous page's last messages, shown until the server copy arrives.
+  let messages: AgoMessage[] =
+    restoredUi?.transcript?.length &&
+    restoredUi.conversationId &&
+    restoredUi.conversationId === conversationId
+      ? restoredUi.transcript
+      : [];
+  // `messages` is the cached transcript, to replace with the server's.
+  let transcriptFromCache = messages.length > 0;
+  // Answers started in this panel; a history fetched before the latest one
+  // is older than what the panel shows.
+  let turnsStarted = 0;
+  // Stops following an answer a reload left running (see followRunningAnswer).
+  let stopFollowingAnswer: (() => void) | undefined;
   // The DOM node currently rendered for each message, so a streamed chunk can
   // swap a single bubble instead of rebuilding the thread.
   let messageNodes: HTMLElement[] = [];
@@ -670,6 +700,7 @@ export function mountChatWidget(
     setDisabled,
     focus,
     restoreDraft,
+    getDraft,
     setPlaceholder,
     getValueAndClear,
     setSpeechToTextEnabled,
@@ -913,7 +944,8 @@ export function mountChatWidget(
   if (isBubble) {
     // The teaser pops in a second after mount, like the hosted widget, unless
     // the panel is already open or the host opted out.
-    if (prompt !== false && !panelOpen) {
+    // Nor on the next page of a conversation already under way.
+    if (prompt !== false && !panelOpen && !restoredUi?.conversationId) {
       teaserTimer = setTimeout(showTeaser, 1000);
     }
     // Escape closes the desktop panel too (the modal handler covers mobile).
@@ -1758,8 +1790,26 @@ export function mountChatWidget(
     return undefined;
   }
 
-  const onStart = (data: { conversationId: string }): void => {
+  const onStart = (data: { conversationId: string; messageId?: string }): void => {
+    turnsStarted += 1;
+    const known = !!conversationId;
     if (!conversationId) conversationId = data.conversationId;
+    // A turn this page did not send: the resume of the turn that opened this
+    // page. Show it as answering, in the bubble it left off.
+    if (known && !isLoading && data.conversationId === conversationId) {
+      isLoading = true;
+      if (!lastInProgressAssistant()) {
+        messages.push({
+          id: data.messageId || `resumed-${Date.now()}`,
+          conversationId,
+          content: "",
+          role: "assistant",
+          status: "IN_PROGRESS",
+          createdAt: new Date(),
+        });
+      }
+      render();
+    }
   };
   const onChunk = (data: { content: string }): void => {
     const target = lastInProgressAssistant();
@@ -1769,21 +1819,34 @@ export function mountChatWidget(
     // when the thread shape rules the fast path out (see renderStreamingTail).
     if (!renderStreamingTail()) render();
   };
+  /**
+   * Put the final message in place of the bubble that was streaming. A turn
+   * that paused on a client function (and resumed, possibly on another page)
+   * gets a final message holding only its last stream's text: keep the text
+   * the bubble accumulated, as the conversation object does.
+   */
+  function settleAssistant(message: AgoMessage): void {
+    const idx = messages.findIndex(
+      (m) =>
+        m.id === message.id ||
+        (m.role === "assistant" && (m.status === "IN_PROGRESS" || m.status === "WAITING_CLIENT")),
+    );
+    if (idx < 0) {
+      messages.push(message);
+      return;
+    }
+    const streamed = messages[idx];
+    messages[idx] =
+      streamed.role === "assistant" && streamed.content
+        ? { ...message, content: streamed.content }
+        : message;
+  }
   const onAnswerComplete = (message: AgoMessage): void => {
     // Main answer text is done; follow-up replies may still be streaming. Reveal
     // the answer and flip the streaming assistant message to DONE (adopting the
     // real id so message:complete updates the same entry). Keep isLoading true so
     // the follow-up indicator stays until the stream closes.
-    const idx = messages.findIndex(
-      (m) =>
-        m.id === message.id ||
-        (m.role === "assistant" && m.status === "IN_PROGRESS"),
-    );
-    if (idx >= 0) {
-      messages[idx] = message;
-    } else {
-      messages.push(message);
-    }
+    settleAssistant(message);
     render();
     // The answer is done and the input has just re-enabled — return the cursor to
     // it so the user can reply without clicking back in. Skipped on a compact
@@ -1792,19 +1855,11 @@ export function mountChatWidget(
     if (!isCompact()) focusComposer();
   };
   const onComplete = (message: AgoMessage): void => {
-    const idx = messages.findIndex(
-      (m) =>
-        m.id === message.id ||
-        (m.role === "assistant" && m.status === "IN_PROGRESS"),
-    );
-    if (idx >= 0) {
-      messages[idx] = message;
-    } else {
-      messages.push(message);
-    }
+    settleAssistant(message);
     isLoading = false;
     render();
     flushPendingUpdate();
+    saveUiState();
     if (message.status === "DONE") {
       onMessageReceived?.({ id: message.id, content: message.content });
     }
@@ -1926,6 +1981,10 @@ export function mountChatWidget(
   window.addEventListener("online", retryTicketFormConfig);
   window.addEventListener("focus", retryTicketFormConfig);
   client.on("message:start", onStart);
+  client.on("navigation:leaving", saveUiState);
+  client.on("navigation:arrived", onNavigationArrived);
+  client.on("message:waiting-client", saveUiState);
+  window.addEventListener("pagehide", saveUiState);
   client.on("message:chunk", onChunk);
   client.on("message:answer-complete", onAnswerComplete);
   client.on("message:complete", onComplete);
@@ -2180,19 +2239,25 @@ export function mountChatWidget(
   // fetch its history so a reload shows the previous messages, not an empty panel.
   async function loadHistory(id: string): Promise<void> {
     ticketFormError = false;
+    const turnsBefore = turnsStarted;
     try {
       const conv = await client.getConversation(id);
       // The visitor moved on (new conversation, another thread) meanwhile.
       if (conversationId !== id) return;
       const history = conv?.messages ?? [];
       threadLoading = false;
-      // Skip if the user already started a message while we were loading.
-      if (history.length > 0 && messages.length === 0) {
-        messages = history;
+      // Skip if the user already started a message while we were loading. A
+      // transcript restored from the previous page gives way to the server's,
+      // unless a resumed answer is streaming into it right now.
+      const stale = turnsStarted !== turnsBefore;
+      if (history.length > 0 && (messages.length === 0 || transcriptFromCache) && !isLoading && !stale) {
+        messages = keepRunningText(history);
         render();
       } else if (isBubble) {
         render();
       }
+      transcriptFromCache = false;
+      followRunningAnswer(id);
       if (isBubble) session?.setActiveThread(id, conv.lastMessageDate);
     } catch {
       if (conversationId !== id) return;
@@ -2293,6 +2358,7 @@ export function mountChatWidget(
     cameFrom = "home";
     if (isBubble) showScreen("home", { byUser: true });
     render();
+    saveUiState();
   }
 
   /**
@@ -2472,7 +2538,20 @@ export function mountChatWidget(
     showScreen("home");
     render();
     if (loadHomeConfig) void applyHomeConfig();
-    if (options.conversationId) {
+    if (!options.conversationId && restoredUi && conversationId && restoredUi.conversationId === conversationId) {
+      // The previous page of this tab: same thread, same screen, drawn from
+      // the cache now and refreshed from the server when it answers.
+      navigatedByUser = true;
+      resumeChecked = true;
+      showScreen(restoredUi.screen === "history" ? "history" : "chat");
+      threadLoading = messages.length === 0;
+      render();
+      void loadHistory(conversationId);
+    } else if (!options.conversationId && restoredUi?.screen === "history") {
+      navigatedByUser = true;
+      showScreen("history");
+      conversationId = undefined;
+    } else if (options.conversationId) {
       // An explicit thread opens straight into the conversation, and counts
       // as the visitor's own navigation (no load-time redirect on top).
       navigatedByUser = true;
@@ -2498,6 +2577,32 @@ export function mountChatWidget(
     else if (welcomeMode === "streaming") streamWelcome(welcomeText);
   }
   if (loadThreads) void refreshThreads();
+
+  if (restoredUi) applyRestoredDetails(restoredUi);
+  // A prerendered page read a copy of the storage taken when the prerender
+  // started; once shown, the previous page's final state is there.
+  const cancelUiReapply = isPrerendering() && uiStore
+    ? onActivated(() => {
+        const latest = uiStore.read();
+        if (latest && !destroyed) reapplyUiState(latest);
+      })
+    : () => {};
+
+  // Let the agent open pages. Registered after the listeners above, so the
+  // resume of a turn that opened this page streams into this panel.
+  let registeredNavigation = false;
+  if (options.navigation) {
+    const { routes, navigate, ...navigationOptions } = options.navigation;
+    client.registerNavigationFunction(navigate ?? null, routes, navigationOptions);
+    registeredNavigation = true;
+  }
+  if (options.navigation?.viewTransition) {
+    // Stable names, so the panel and launcher stay put while the page changes.
+    if (mountInto !== container || !inlineFullscreen) {
+      mountInto.style.setProperty("view-transition-name", PANEL_TRANSITION_NAME);
+    }
+    launcherBtn?.style.setProperty("view-transition-name", `${PANEL_TRANSITION_NAME}-launcher`);
+  }
 
   const handle: ChatWidgetHandle = {
     client,
@@ -2536,6 +2641,13 @@ export function mountChatWidget(
       window.removeEventListener("online", retryTicketFormConfig);
       window.removeEventListener("focus", retryTicketFormConfig);
       client.off("message:start", onStart);
+      client.off("navigation:leaving", saveUiState);
+      client.off("navigation:arrived", onNavigationArrived);
+      client.off("message:waiting-client", saveUiState);
+      window.removeEventListener("pagehide", saveUiState);
+      cancelUiReapply();
+      stopFollowingAnswer?.();
+      if (registeredNavigation) client.unregisterNavigationFunction();
       client.off("message:chunk", onChunk);
       client.off("message:answer-complete", onAnswerComplete);
       client.off("message:complete", onComplete);
@@ -2580,6 +2692,144 @@ export function mountChatWidget(
     });
   }
   return handle;
+
+  // ── UI state across full page loads ────────────────────────────────
+  function currentUiState(): AgoUiState {
+    const listVisible = panelOpen && (!isBubble || screen === "chat");
+    return {
+      open: isFixedPanel ? panelOpen : undefined,
+      screen: isBubble ? screen : undefined,
+      conversationId,
+      expanded: inlineFullscreen ? inlineExpanded : undefined,
+      draft: getDraft() || undefined,
+      scroll: listVisible
+        ? { atBottom: stickToBottom, top: Math.round(messagesEl.scrollTop) }
+        : undefined,
+      transcript: conversationId ? messages : undefined,
+    };
+  }
+  function saveUiState(): void {
+    if (!uiStore || destroyed) return;
+    uiStore.write(currentUiState());
+  }
+  /** Draft and scroll position, once the restored panel is in the DOM. */
+  function applyRestoredDetails(state: AgoUiState): void {
+    if (state.draft) restoreDraft(state.draft);
+    if (state.scroll && !state.scroll.atBottom && messages.length > 0) {
+      stickToBottom = false;
+      withoutScrollTracking(() => {
+        messagesEl.scrollTop = state.scroll!.top;
+      });
+      syncJumpBtn();
+    }
+    if (state.expanded && inlineFullscreen && mobileMQ?.matches && !inlineExpanded) {
+      void expandInline();
+    }
+  }
+  /** A prerendered page was shown: catch up with the previous page's final state. */
+  function reapplyUiState(state: AgoUiState): void {
+    if (state.conversationId && !isLoading) {
+      const switched = state.conversationId !== conversationId;
+      conversationId = state.conversationId;
+      if (state.transcript?.length) {
+        messages = state.transcript;
+        transcriptFromCache = true;
+      }
+      if (isBubble) {
+        navigatedByUser = true;
+        resumeChecked = true;
+        showScreen(state.screen === "history" ? "history" : "chat");
+      }
+      render();
+      if (switched || transcriptFromCache) void loadHistory(state.conversationId);
+    }
+    if (isFixedPanel && state.open !== undefined && state.open !== panelOpen) {
+      panelOpen = state.open;
+      applyOpenState();
+    }
+    applyRestoredDetails(state);
+  }
+  /**
+   * The agent opened this page to go on with a turn. Make sure the panel shows
+   * that conversation, and is open when the previous page left no UI state.
+   */
+  function onNavigationArrived(data: { conversationId: string }): void {
+    if (destroyed) return;
+    if (conversationId !== data.conversationId) {
+      if (isBubble) {
+        navigatedByUser = true;
+        resumeChecked = true;
+        void openThread(data.conversationId);
+      } else {
+        conversationId = data.conversationId;
+        messages = [];
+        render();
+        void loadHistory(data.conversationId);
+      }
+    }
+    if (isFixedPanel && !panelOpen && !restoredUi) {
+      panelOpen = true;
+      applyOpenState();
+    }
+  }
+
+  /**
+   * The server returns an answer that is still being written (or paused on a
+   * client function) without the text written so far: it saves the text when
+   * the answer ends. Keep the text this panel already shows for that answer
+   * (restored from the previous page) instead of blanking it.
+   */
+  function keepRunningText(server: AgoMessage[]): AgoMessage[] {
+    let index = -1;
+    for (let i = server.length - 1; i >= 0; i--) {
+      if (server[i].role === "assistant") {
+        index = i;
+        break;
+      }
+    }
+    const running = server[index];
+    if (!running || (running.status !== "IN_PROGRESS" && running.status !== "WAITING_CLIENT")) {
+      return server;
+    }
+    const shown = [...messages].reverse().find((m) => m.role === "assistant");
+    const sameAnswer =
+      !!shown &&
+      (shown.id === running.id || shown.status === "IN_PROGRESS" || shown.status === "WAITING_CLIENT");
+    if (!sameAnswer || shown.content.length <= running.content.length) return server;
+    const merged = [...server];
+    merged[index] = { ...running, content: shown.content };
+    return merged;
+  }
+
+  /**
+   * An answer a reload left running (the visitor clicked a link mid-answer):
+   * follow it until it ends, through the conversation object's polling,
+   * instead of leaving a half answer on screen.
+   */
+  function followRunningAnswer(id: string): void {
+    const last = [...messages].reverse().find((m) => m.role === "assistant");
+    if (last?.status !== "IN_PROGRESS" || isLoading || client.isGenerating(id)) return;
+    stopFollowingAnswer?.();
+    const conversation = client.conversation(id);
+    const unsubscribe = conversation.subscribe(() => {
+      if (destroyed || conversationId !== id) return stop();
+      const snapshot = conversation.getSnapshot();
+      if (snapshot.isLoading) return;
+      if (!isLoading) {
+        messages = keepRunningText(snapshot.messages);
+        render();
+      }
+      // Done when that answer is (the load notifies before polling starts, so
+      // `isGenerating` alone would stop too early).
+      const followed = snapshot.messages.find((m) => m.id === last.id);
+      if (followed && followed.status !== "IN_PROGRESS") stop();
+    });
+    function stop(): void {
+      unsubscribe();
+      if (stopFollowingAnswer === stop) stopFollowingAnswer = undefined;
+    }
+    stopFollowingAnswer = stop;
+  }
 
   // ── Side-panel open/close (no-ops in inline mode) ──────────────────
   function applyOpenState(): void {
@@ -2722,12 +2972,14 @@ export function mountChatWidget(
     // The hosted widget only creates its iframe on the first open, so its
     // opening message costs nothing on a page nobody clicks. Same here.
     maybeSendWidgetStarter();
+    saveUiState();
     onOpen?.();
   }
   function closePanel(): void {
     cancelRecording();
     panelOpen = false;
     applyOpenState();
+    saveUiState();
     onClose?.();
   }
   function togglePanel(): void {

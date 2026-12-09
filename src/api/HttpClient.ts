@@ -1,3 +1,4 @@
+import { isPrerendering, whenActivated } from "../utils/prerender";
 import { AgoApiError, AgoNetworkError, ApiErrorResponse } from "../client/errors";
 import { normalizeLanguage } from "../client/language";
 import type { AgoConfig, AgoFetch } from "../client/types";
@@ -301,7 +302,9 @@ export class HttpClient {
     try {
       const response =
         options?.uriFiles && typeof XMLHttpRequest !== "undefined"
-          ? await xhrPost(url, headers, formData, options.signal)
+          ? await whenActivated().then(() =>
+              xhrPost(url, headers, formData, options.signal)
+            )
           : await this.doFetch(url, {
               method: "POST",
               headers,
@@ -375,6 +378,10 @@ export class HttpClient {
    * invocation" in browsers.
    */
   private doFetch(url: string, init: RequestInit): Promise<Response> {
+    // A prerendered page stays off the network until the visitor sees it.
+    if (isPrerendering()) {
+      return whenActivated().then(() => this.doFetch(url, init));
+    }
     const fetchImpl: AgoFetch = this.customFetch ?? fetch;
     return fetchImpl(url, init);
   }

@@ -13,6 +13,8 @@
  * ```
  */
 
+import type { AgoNavigationOptions, NavRoute } from "../functions/navigation";
+import type { UiStateStoreOptions } from "../state/uiState";
 import type { AgoClient } from "../client/AgoClient";
 import type {
   AgoConfig,
@@ -295,6 +297,34 @@ export interface MountChatWidgetOptions {
    * An explicit `conversationId` still wins as the initial thread. Off by default.
    */
   persistConversation?: boolean | Partial<ConversationSessionOptions>;
+  /**
+   * Let the agent open pages of your site (the `navigateToPage` function).
+   * Without `navigate`, every navigation is a full page load (PrestaShop,
+   * WordPress, Magento...): the SDK loads the page only once the turn is paused
+   * with its result submitted, keeps the panel as it was, and resumes the turn
+   * on the next page by itself. Pass `navigate` (your router) on a single-page
+   * app.
+   *
+   * ```ts
+   * navigation: {
+   *   routes: [{ name: "cart", path: "/cart", description: "The cart" }],
+   *   prerender: true,
+   *   viewTransition: true,
+   * }
+   * ```
+   */
+  navigation?: {
+    routes: NavRoute[];
+    navigate?: (path: string) => void;
+  } & AgoNavigationOptions;
+  /**
+   * Keep the panel's UI across full page loads, per tab (`sessionStorage`):
+   * open or closed, screen, unsent draft, scroll position and the last
+   * messages (no attachment URLs), drawn before the next page's first paint.
+   * Defaults to `true` when `navigation` has no `navigate` (full page loads),
+   * `false` otherwise. Pass an object to set the storage `key`.
+   */
+  keepUiState?: boolean | UiStateStoreOptions;
   /** Widget title shown in the header. */
   title?: string;
   /**

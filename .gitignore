@@ -2,6 +2,10 @@ node_modules
 dist
 .gstack/
 
+# Playwright (npm run test:e2e)
+test-results/
+playwright-report/
+
 # Never commit secrets — applies to every .env anywhere in the repo
 .env
 .env.*

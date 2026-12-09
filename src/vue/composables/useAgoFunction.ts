@@ -84,7 +84,7 @@ export interface AgoRoute {
  * ```
  */
 export function useAgoNavigation(
-  navigate: (path: string) => void,
+  navigate: ((path: string) => void) | null,
   routes: AgoRoute[],
   opts?: AgoNavigationOptions
 ): void {
@@ -94,6 +94,9 @@ export function useAgoNavigation(
     client.registerNavigationFunction(navigate, routes, {
       catalogue: opts?.catalogue === "onDemand" ? "onDemand" : "inline",
       getCurrentPath: opts?.getCurrentPath,
+      fullPageLoad: opts?.fullPageLoad,
+      prerender: opts?.prerender,
+      viewTransition: opts?.viewTransition,
     });
   });
 

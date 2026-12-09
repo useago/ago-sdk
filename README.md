@@ -434,6 +434,34 @@ metadata described in the ticket form guide.
 Details in [Floating bubble](docs/general/widget.md#floating-bubble-placement-bubble)
 and [Ticket form](docs/general/widget.md#ticket-form-the-form-tool-call).
 
+## Keep the chat across page loads (PrestaShop, WordPress)
+
+On a site where every link loads a new page, leave out `navigate`. The agent can
+open your pages: the SDK waits until its answer is paused at a safe point,
+loads the page, and the answer goes on by itself on the new page. The panel comes
+back open, with the draft and the scroll position, before the first paint.
+
+```html
+<script type="module" blocking="render">
+  import { mountChatWidget } from "https://esm.sh/@useago/sdk@1/widget";
+
+  mountChatWidget(document.body, {
+    config: { baseUrl: "https://playground.api.useago.com", agent: "generic-guide" },
+    placement: "bubble",
+    navigation: {
+      routes: [
+        { name: "bikes", path: "/bikes", description: "All bikes" },
+        { name: "product", path: "/bikes/:slug", description: "A bike's product page" },
+      ],
+      prerender: true, // load the target in the background
+      viewTransition: true, // the panel stays in place while the page changes
+    },
+  });
+</script>
+```
+
+Details in [Multi-page sites](docs/general/multi-page-sites.md).
+
 ## Let your support team help on the page
 
 When a person from your team takes the conversation over, their replies arrive
@@ -525,6 +553,7 @@ and no-build HTML.
 - [**Getting started**](docs/general/getting-started.md): send a message, wire the router, see the feature map
 - [**Feature matrix**](docs/general/feature-matrix.md): everything that ships, per stack
 - [**Functions & context**](docs/general/functions-and-context.md): let the agent run your code and see what the user sees
+- [**Multi-page sites**](docs/general/multi-page-sites.md): PrestaShop, WordPress, Magento: the agent opens pages and the chat carries over
 - [**Several conversations at once**](docs/general/conversations.md): answers that keep running in the background, one Stop each
 - [**Events & streaming**](docs/general/events-and-streaming.md): low-level hooks into the message stream
 - [**Human takeover & remote assistance**](docs/general/human-takeover-and-remote-assist.md): live agent replies, consent-based help on the page, masked screenshots, live view

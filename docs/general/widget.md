@@ -217,6 +217,8 @@ and `showAgentName` (its layout is the hosted widget's), defaults `title` to
 | `subtitle?`             | `string` (markdown)                                                                       | — (bubble home screen)                                     |
 | `conversationStarters?` | `Array<{ label: string; message?: string; agentId?: string }>`                            | — (bubble home screen)                                     |
 | `autoResume?`           | `boolean`                                                                                 | `true` (bubble only)                                       |
+| `navigation?`           | `{ routes; navigate?; prerender?; viewTransition?; catalogue? }`                         | none (see [Multi-page sites](multi-page-sites.md))         |
+| `keepUiState?`          | `boolean \| { key?; ttlMs? }`                                                             | `true` when `navigation` has no `navigate`                 |
 | `loadHomeConfig?`       | `boolean`                                                                                 | `false` (bubble only; home title/subtitle/cards from the dashboard) |
 | `labels?`               | `Partial<WidgetLabels>`                                                                   | Selected language (bubble only)                              |
 | `mobile?`               | `{ breakpoint?: number; trigger?: "tap" \| "focus" \| "manual" }`                         | — (automatic; see [Mobile fullscreen](#mobile-fullscreen)) |
@@ -696,6 +698,10 @@ widget.session?.widgetId; // the stable visitor id (for debugging / correlation)
 A passed `conversationId` still takes precedence as the initial thread (and its history
 loads the same way); `persistConversation` only kicks in when you don't supply one. Without
 it, the widget starts on an empty greeting each mount.
+
+On a site where every link loads a new page, the panel can also come back open, on the
+same screen, with the draft and the scroll position, and the agent can open pages for the
+visitor. See [Multi-page sites](multi-page-sites.md).
 
 ### Theming
 
