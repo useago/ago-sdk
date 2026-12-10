@@ -211,6 +211,43 @@ describe("getConfig", () => {
   });
 });
 
+describe("visitor email", () => {
+  it("tells whether the visitor must give their email, and which one they gave", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ permissions: [] })));
+    const client = new AgoClient({ baseUrl: "https://x.example.com" });
+    // Older backends send neither field.
+    expect(await client.getConfig()).toMatchObject({ visitorEmailRequired: false, visitorEmail: undefined });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ permissions: [], visitor_email_required: false, visitor_email: "jane@example.com" })),
+    );
+    expect(await client.getConfig()).toMatchObject({ visitorEmailRequired: false, visitorEmail: "jane@example.com" });
+    client.destroy();
+  });
+
+  it("posts the email and rejects an address the server refuses", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ email: "jane@example.com" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new AgoClient({ baseUrl: "https://x.example.com" });
+    expect(await client.submitVisitorEmail(" jane@example.com ")).toBe("jane@example.com");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://x.example.com/api/sdk/v1/visitor-email");
+    expect(JSON.parse(init.body as string)).toEqual({ email: " jane@example.com " });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          { error: { type: "invalid_request_error", code: "http_400", message: "'nope' is not a valid email address." } },
+          400,
+        ),
+      ),
+    );
+    await expect(client.submitVisitorEmail("nope")).rejects.toMatchObject({ statusCode: 400 });
+    client.destroy();
+  });
+});
+
 describe("createTicket", () => {
   it("posts multipart form data with the custom fields as JSON", async () => {
     const fetchMock = vi.fn(async () => jsonResponse({ id: "t-1", url: "https://t.test/1" }, 201));

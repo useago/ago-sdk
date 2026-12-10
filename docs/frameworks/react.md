@@ -267,6 +267,19 @@ await submitConversationFeedback(conversationId, "negative", {
 });
 ```
 
+### Visitor email
+
+When the visitor's permission asks anonymous visitors for their email,
+`<ChatWidget>` shows the same "Before we start" card as the vanilla widget in
+place of the welcome message, and hides the composer until the email is saved.
+A conversation passed as `conversationId` goes on without it. For a client
+without `userEmail`, the widget reads `getConfig()` once on mount to know.
+
+If the server refuses a message for the missing email (the config request
+failed, for example), the card opens and the message stays in the composer, to
+send again once the email is saved. Building your own UI instead? See
+[Visitor email](../general/core.md#visitor-email).
+
 ### Conversational forms (form creator)
 
 Pass `forms` to let the agent collect and submit a structured form during the

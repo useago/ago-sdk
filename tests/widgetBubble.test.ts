@@ -543,10 +543,12 @@ describe("placement: bubble (loadHomeConfig)", () => {
     };
   }
 
-  it("does not fetch the config unless asked", async () => {
+  it("does not fetch the config for a known visitor unless asked", async () => {
     let configSpy: ReturnType<typeof vi.spyOn> | undefined;
     const b = mountBubble({ title: "Ask AGO" }, [], (client) => {
       configSpy = vi.spyOn(client, "getConfig");
+      // An anonymous visitor's mount checks whether their email is required.
+      vi.spyOn(client, "getUserIdentity").mockReturnValue({ email: "known@example.test", hasJwt: false });
     });
     await flush();
     expect(configSpy).not.toHaveBeenCalled();
@@ -643,6 +645,41 @@ describe("placement: bubble (loadHomeConfig)", () => {
       expect.anything(),
     );
     expect(b.widget.screen).toBe("chat");
+    b.cleanup();
+  });
+
+  it("holds the widget starter until the visitor gives their email", async () => {
+    const b = mountBubble({ loadHomeConfig: true }, [], (client) => {
+      vi.spyOn(client, "getConfig").mockResolvedValue({
+        permissions: [
+          {
+            agents: [],
+            fileAttachmentsEnabled: false,
+            voiceEnabled: false,
+            speechToTextEnabled: false,
+            homePage: { ...homePage, widgetStarter: { id: "ws1", message: "Hi! Anything I can look up?" } },
+          },
+        ],
+        proactive: { enabled: false },
+        liveHandoff: { enabled: false },
+        remoteAssist: { enabled: false },
+        visitorEmailRequired: true,
+      } as Awaited<ReturnType<AgoClient["getConfig"]>>);
+      vi.spyOn(client, "submitVisitorEmail").mockImplementation(async (email) => email);
+    });
+    const sendSpy = vi.spyOn(b.client, "sendMessage").mockResolvedValue(assistant());
+    await flush();
+    b.launcher().click();
+    await flush();
+    // The server would refuse it: the opening message waits for the email.
+    expect(sendSpy).not.toHaveBeenCalled();
+    const gate = b.panel().querySelector<HTMLFormElement>(".ago-chat-widget__home .ago-visitor-email")!;
+    const input = gate.querySelector("input")!;
+    input.value = "jane@example.test";
+    gate.requestSubmit();
+    await flush();
+    await flush();
+    expect(sendSpy).toHaveBeenCalledWith("Hi! Anything I can look up?", expect.anything());
     b.cleanup();
   });
 

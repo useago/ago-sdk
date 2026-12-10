@@ -13,6 +13,11 @@ export interface ToolCallFormLabels {
   emailPlaceholder: string;
   emailRequired: string;
   emailInvalid: string;
+  /** The email asked to an anonymous visitor before their first message. */
+  visitorEmailTitle: string;
+  visitorEmailDescription: string;
+  visitorEmailSubmit: string;
+  visitorEmailFailed: string;
   subject: string;
   subjectRequired: string;
   typology: string;

@@ -25,6 +25,8 @@ function createDrivableClient() {
     getMessages: vi.fn(async () => []),
     approveFunction: vi.fn(async () => {}),
     rejectFunction: vi.fn(async () => {}),
+    getUserIdentity: () => ({ email: undefined, hasJwt: false }),
+    getConfig: vi.fn(async () => ({ visitorEmailRequired: false })),
   } as unknown as AgoClient;
   return { client, emit };
 }

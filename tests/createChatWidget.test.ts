@@ -2097,7 +2097,7 @@ describe("mountChatWidget", () => {
 });
 
 it("switches text-only widget chrome without fetching form config or losing the composer draft", () => {
-  const getConfig = vi.fn();
+  const getConfig = vi.fn(async () => ({ permissions: [], proactive: { enabled: false }, visitorEmailRequired: false }));
   const client = createMockClient({ overrides: { getConfig, getLanguage: () => "fr" } });
   const host = document.createElement("div");
   document.body.append(host);
@@ -2105,12 +2105,14 @@ it("switches text-only widget chrome without fetching form config or losing the 
   try {
     const input = host.querySelector("textarea")!;
     expect(input.placeholder).toBe("Écrivez un message...");
+    // An anonymous visitor's mount checks once whether their email is required.
+    const configCalls = getConfig.mock.calls.length;
     input.value = "Unsent draft";
     client.__emitEvent("config:changed", { language: "de-DE" });
     expect(input.placeholder).toBe("Nachricht eingeben...");
     expect(input.value).toBe("Unsent draft");
     expect(host.querySelector('button[aria-label="Senden"]')).not.toBeNull();
-    expect(getConfig).not.toHaveBeenCalled();
+    expect(getConfig).toHaveBeenCalledTimes(configCalls);
   } finally { widget.destroy(); host.remove(); }
 });
 

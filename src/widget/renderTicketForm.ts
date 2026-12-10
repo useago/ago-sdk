@@ -38,10 +38,10 @@ import {
 import { formatFormTemplate, type ToolCallFormLabels } from "./toolCallLabels";
 
 /** Submit button: the design-system accent, or `colors.button` when set. */
-const SUBMIT_BACKGROUND =
+export const SUBMIT_BACKGROUND =
   "var(--ago-send-button-background, var(--ago-accent-color, #003edf))";
 
-const EMAIL_PATTERN =
+export const EMAIL_PATTERN =
   /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/;
 
 /** What the form collects; persisted by the widget across re-renders. */
@@ -197,7 +197,7 @@ const INPUT_STYLE: Partial<CSSStyleDeclaration> = {
   backgroundColor: PANEL_BACKGROUND,
 };
 
-function labelEl(text: string, htmlFor: string): HTMLLabelElement {
+export function labelEl(text: string, htmlFor: string): HTMLLabelElement {
   const label = document.createElement("label");
   label.htmlFor = htmlFor;
   label.textContent = text;
@@ -205,7 +205,7 @@ function labelEl(text: string, htmlFor: string): HTMLLabelElement {
   return label;
 }
 
-function errorEl(text: string): HTMLParagraphElement {
+export function errorEl(text: string): HTMLParagraphElement {
   const p = document.createElement("p");
   p.className = "ago-ticket-form__error";
   p.textContent = text;
@@ -219,7 +219,7 @@ function fieldGroup(): HTMLDivElement {
   return group;
 }
 
-function applyControlState(
+export function applyControlState(
   el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
   hasError: boolean,
   disabled: boolean,

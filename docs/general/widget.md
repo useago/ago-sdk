@@ -310,7 +310,9 @@ mountChatWidget("#ago-chat", {
 The fields come from the ticket form configured in your AGO dashboard (fetched
 once from `GET /api/sdk/v1/config`): subject, typology, priority, the custom fields, the
 detailed context, and attachments when the tenant allows them. The form asks
-for an email when the client has neither `userEmail` nor `userJwt`. Submitting
+for an email when the client has neither `userEmail` nor `userJwt`, prefilled
+with the email the visitor already gave (see [Visitor email](#visitor-email)) and
+still editable. Submitting
 creates the ticket (`POST /api/sdk/v1/tickets`), completes the tool call
 (`POST /api/sdk/v1/tool-calls/{id}/submit`), and shows a green confirmation with the
 ticket link. Fields pre-filled by the agent are kept, and what the visitor types
@@ -371,6 +373,27 @@ other tool call type; a `confirmation_input` is yours to handle with
 `confirmToolCall` / `rejectToolCall` (see [Tool calls](events-and-streaming.md#tool-calls)).
 The client-level calls behind the form are
 [`getConfig`, `createTicket`, and `submitToolCallForm`](core.md#6-tool-calls-feedback-and-lifecycle).
+
+### Visitor email
+
+When the visitor's permission is set to ask anonymous visitors for their email
+(in the AGO dashboard), the widget asks for it before a new conversation, in
+place of the home screen or the composer ("Before we start"). Once the email is
+saved, the visitor chats as usual. Continuing a conversation they already have
+is not affected. Nothing to configure: for a visitor without `userEmail`, the
+widget reads `GET /api/sdk/v1/config` once on mount to know. The server never
+asks visitors it already has an email for (`userEmail`, or a `userJwt` with an
+email claim).
+
+If a message reaches the server before the widget knew (sent from code right
+after mount, or the config request failed), the server refuses it: the widget
+keeps the message on screen, asks for the email, then sends it.
+
+The address is a contact address: the ticket form starts from it, and the
+visitor can correct it there. Override the wording with `toolCallForm.labels`
+(`visitorEmailTitle`, `visitorEmailDescription`, `visitorEmailSubmit`,
+`visitorEmailFailed`). For a custom UI, see
+[Visitor email](core.md#visitor-email).
 
 ### Scrolling
 
