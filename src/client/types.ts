@@ -525,7 +525,6 @@ export interface ToolCallTicketPrefill {
   typology?: string;
   priority?: string;
   tag?: string;
-  products?: string[];
   /** Keyed by the field's external id, or a lowercased, underscored title. */
   custom_fields?: Record<string, string>;
 }

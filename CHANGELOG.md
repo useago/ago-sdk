@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `mountChatWidget`: a turn that paused on a client function and resumed lost the text written before the pause when it finished (the final message only carries the last stream's text).
 - `mountChatWidget`: an answer still running when the visitor followed a link now shows in full on the next page once it ends, instead of staying cut until the next reload. The text already on screen is kept meanwhile (the backend returns a running answer without its text).
 
+### Removed
+
+- `ToolCallTicketPrefill.products`. AGO never filled it with a list, and current backends no longer send it: the agent now puts the product in the ticket form's own Product field, in `custom_fields`.
+
 ## [1.21.0] - 2026-12-10
 
 ### Added
