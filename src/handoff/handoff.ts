@@ -9,13 +9,14 @@ import type {
 /** The backend's role values ("Staff", "System"...) mapped onto {@link MessageRole}. */
 export function normalizeRole(role: unknown): MessageRole {
   const value = typeof role === "string" ? role.toLowerCase() : "";
+  if (value === "voice") return "user";
   if (value === "user" || value === "staff" || value === "system") return value;
   return "assistant";
 }
 
 /** `null` while the AI answers (no handoff, or a state the SDK does not know). */
 export function parseHandoff(raw: RawHandoff | null | undefined): HandoffState | null {
-  if (!raw || (raw.state !== "waiting" && raw.state !== "human")) return null;
+  if (!raw || (raw.state !== "waiting" && raw.state !== "human" && raw.state !== "external")) return null;
   const requestedAt = raw.requested_at ? new Date(raw.requested_at) : null;
   return {
     state: raw.state,
@@ -30,7 +31,7 @@ export function sameHandoff(a: HandoffState | null, b: HandoffState | null): boo
 }
 
 export function isHandedOff(handoff: HandoffState | null | undefined): boolean {
-  return handoff?.state === "waiting" || handoff?.state === "human";
+  return handoff?.state === "waiting" || handoff?.state === "human" || handoff?.state === "external";
 }
 
 /**

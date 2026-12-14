@@ -189,6 +189,7 @@ export interface TranscribeAudioOptions {
 /** Editable text returned by `AgoClient.transcribeAudio`. */
 export interface AudioTranscription {
   text: string;
+  transcriptionId?: string;
 }
 
 /**
@@ -199,6 +200,16 @@ export interface SendMessageOptions {
   metadata?: Record<string, unknown> | null;
   /** Existing conversation ID */
   conversationId?: string;
+  /** New conversations only. Set at most one of starterId, shareOf and forkOf. */
+  starterId?: string;
+  /** Reply to a share using its share ID. */
+  shareOf?: string;
+  /** Start a separate conversation from a readable conversation ID. */
+  forkOf?: string;
+  /** Agent group selected by a signed-in portal customer. */
+  permissionId?: string;
+  /** Dictation IDs that contributed to this draft. */
+  transcriptionIds?: string[];
   /** Override default agent */
   agentId?: string;
   /** File attachments */
@@ -256,12 +267,22 @@ export type ConversationMarker =
  * {@link Conversation.handoff}) means the AI answers.
  * - `waiting`: the visitor asked for a human; nobody picked it up yet.
  * - `human`: a support agent owns the conversation; the AI stays silent.
+ * - `external`: an agent outside AGO is handling the conversation.
  */
 export interface HandoffState {
-  state: "waiting" | "human";
+  state: "waiting" | "human" | "external";
   /** First name of the agent who took the conversation, when known. */
   agentName: string | null;
   requestedAt: Date | null;
+}
+
+export interface GuidedQuestion {
+  question: string;
+  options: string[];
+}
+
+export interface SuggestedActions {
+  questions: GuidedQuestion[];
 }
 
 /**
@@ -279,6 +300,7 @@ export interface AgoMessage {
    * (from the handoff markers before it, or the current handoff).
    */
   staffName?: string;
+  externalAgent?: { name: string; type: "human" | "ai" };
   /**
    * Set on the message `sendMessage` resolves with when a human owns the
    * conversation: the visitor's message was saved and no AI answer follows.
@@ -287,6 +309,13 @@ export interface AgoMessage {
   handoffPaused?: boolean;
   status: MessageStatus;
   agent?: AgoAgent;
+  usedSpeechToText?: boolean;
+  /** The user spoke during a live voice conversation. */
+  isVoiceMessage?: boolean;
+  reaction?: boolean | null;
+  /** Latest detailed report, available to the verified owner on reload. */
+  feedback?: FeedbackDetails;
+  suggestedActions?: SuggestedActions;
   sources?: AgoSource[];
   toolCalls?: ToolCallData[];
   followUpReplies?: string[];
@@ -409,6 +438,8 @@ export interface TicketField {
   options: TicketFieldOption[];
   /** Show this field only when the parent field holds `conditionalFieldValue`. */
   conditionalFieldId?: string;
+  /** Empty or absent means all request types. */
+  conditionalTypologies?: string[];
   /** Legacy comma-separated condition values. */
   conditionalFieldValue?: string;
   /** Takes precedence over conditionalFieldValue when non-empty. */
@@ -461,6 +492,9 @@ export interface SdkHomePageConfig {
   title?: string;
   /** Markdown. */
   subtitle?: string;
+  welcomeVideoUrl?: string;
+  welcomeVideoTitle?: string;
+  welcomeVideoLinkText?: string;
   starters: SdkHomeStarter[];
   widgetStarter?: SdkWidgetStarter;
 }
@@ -480,9 +514,39 @@ export interface SdkPermissionConfig {
   speechToTextEnabled: boolean;
 }
 
+export interface PreChatFormStatus {
+  formRequired: boolean;
+  completedToday: boolean;
+  assignedPermissionId?: string;
+  form?: {
+    enabled: boolean;
+    questionText: string;
+    options: Array<{
+      id: string;
+      label: string;
+      order: number;
+      permissionId?: string;
+      permissionName?: string;
+      permissionDisplayName?: string;
+      redirectUrl?: string;
+    }>;
+  };
+}
+
+export interface IncidentInfoBanner {
+  id: string;
+  title: string;
+  message: string;
+  backgroundColor: string;
+  textColor: string;
+  agentIds: string[];
+}
+
 /** Response of `GET /api/sdk/v1/config` (see `AgoClient.getConfig`). */
 export interface SdkConfig {
   permissions: SdkPermissionConfig[];
+  preChatFormStatus?: PreChatFormStatus;
+  incidentInfoBanners?: IncidentInfoBanner[];
   proactive: { enabled: boolean };
   /** Live human takeover is on for the tenant. `false` on older backends. */
   liveHandoff: { enabled: boolean };
@@ -588,6 +652,7 @@ export interface FeedbackDetails {
  * Agent information
  */
 export interface AgoAgent {
+  icon?: string;
   id: string;
   name: string;
   displayName?: string;
@@ -597,6 +662,9 @@ export interface AgoAgent {
  * Knowledge source citation
  */
 export interface AgoSource {
+  /** Stable document ID across streaming and reload. */
+  documentId?: string;
+  isExternal?: boolean;
   id: string;
   title: string;
   url?: string;
@@ -606,6 +674,7 @@ export interface AgoSource {
  * Conversation/Thread
  */
 export interface Conversation {
+  isDisabled?: boolean;
   id: string;
   title: string;
   lastMessageDate: Date;
@@ -637,6 +706,9 @@ export interface ToolCallData {
   messageId?: string;
   conversationId?: string;
   type: ToolCallType;
+  progress?: number;
+  variant?: "success" | "error" | "warning" | "info";
+  result?: unknown;
   status: string;
   toolName: string;
   toolDisplayName?: string;
@@ -671,6 +743,10 @@ export interface ToolCallData {
 }
 
 export type ToolCallType =
+  | "chart"
+  | "file_download"
+  | "agent_delegation"
+  | "tool_discovery"
   | "form"
   | "confirmation_input"
   | "status_message"
@@ -741,6 +817,11 @@ export interface ClientFunctionInvocation {
  * SSE stream chunk data
  */
 export interface SSEChunkData {
+  external_agent?: AgoMessage["externalAgent"];
+  conversation_forked?: { from: string; to: string; reason: string };
+  progress?: number;
+  variant?: ToolCallData["variant"];
+  result?: unknown;
   content?: string;
   full_content?: string;
   message_id?: string | null;
@@ -749,9 +830,10 @@ export interface SSEChunkData {
   thread?: { id: string };
   /** Generated conversation title, streamed once at the end of the first turn. */
   title?: string;
-  agent?: { id: string; name: string; display_name?: string };
+  agent?: { id: string; name: string; display_name?: string; displayName?: string; icon?: string };
   knowledge_sources?: Array<{
     knowledge_document: {
+      knowledge_source?: { documents_use_external_link?: boolean };
       id: string;
       title: string;
       use_external_link: boolean;
@@ -771,6 +853,7 @@ export interface SSEChunkData {
   form_schema?: FormSchema;
   message?: string;
   data?: Record<string, unknown>;
+  suggested_actions?: SuggestedActions;
   follow_up_replies?: string[];
   satisfaction_feedback?: unknown;
   ask_to_talk_to_human?: boolean;

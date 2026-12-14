@@ -39,6 +39,7 @@ import {
   type EmbedFormState,
   type EmbedFormView,
 } from "./renderEmbedForm";
+import { ticketSubmission, embedSubmission } from "./ticketSubmission";
 import { renderMarkdown } from "./renderMarkdown";
 import {
   createTicketFormState,
@@ -1174,7 +1175,7 @@ export function mountChatWidget(
           entry.state.email = visitorEmail;
         }
         if (ticketForm && !entry.hydrated) {
-          hydrateTicketFormState(entry.state, entry.call.ticket, ticketForm);
+          hydrateTicketFormState(entry.state, entry.call.ticket, ticketForm, requestedLanguage);
           entry.hydrated = true;
         }
         entry.view.rebuild({ ticketForm, allowFiles: allowFiles || fileAttachmentsEnabled });
@@ -1298,12 +1299,7 @@ export function mountChatWidget(
         onSubmitted: (captured) => {
           submittedToolCalls.add(call.id);
           void client
-            .submitToolCallForm(call.id, {
-              success: true,
-              source: "embed",
-              thread_id: conversationId,
-              captured_form_data: captured,
-            })
+            .submitToolCallForm(call.id, embedSubmission(conversationId, captured))
             .then((response) => {
               const raw =
                 response.ticket ??
@@ -1331,7 +1327,7 @@ export function mountChatWidget(
       });
       entry = { kind: "embed", state, view, call };
     } else {
-      const state = createTicketFormState(call.ticket, ticketForm, identityEmail ?? visitorEmail ?? "");
+      const state = createTicketFormState(call.ticket, ticketForm, identityEmail ?? visitorEmail ?? "", requestedLanguage);
       const done = submittedTicketOf(call);
       if (done) state.submitted = done;
       const view = createTicketFormView({
@@ -1359,22 +1355,8 @@ export function mountChatWidget(
           submittedToolCalls.add(call.id);
           // The server keeps the address typed here: the next ticket starts from it.
           if (requireEmail && formState.email.trim()) visitorEmail = formState.email.trim();
-          const customFields = Object.entries(formState.customFields).map(
-            ([id, value]) => ({ id, value }),
-          );
           void client
-            .submitToolCallForm(call.id, {
-              success: true,
-              ticket_id: result.id,
-              ticket_url: result.url,
-              subject: formState.ticket.subject,
-              typology: formState.ticket.typology,
-              priority: formState.ticket.priority,
-              body: formState.ticket.body,
-              tag: formState.ticket.tag,
-              custom_fields: customFields,
-              created_at: new Date().toISOString(),
-            })
+            .submitToolCallForm(call.id, ticketSubmission(result, formState))
             .catch((error: unknown) => {
               toolCallFormOptions.onError?.(
                 error instanceof Error ? error : new Error(String(error)),

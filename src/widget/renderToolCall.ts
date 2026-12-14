@@ -14,7 +14,7 @@ import { formatFormTemplate, type ToolCallFormLabels } from "./toolCallLabels";
 export const TICKETING_TOOL_NAME = "ago_ticketing";
 
 export function isTicketingCall(call: ToolCallData): boolean {
-  return call.type === "form" && call.toolName === TICKETING_TOOL_NAME;
+  return call.type === "form" && (call.toolType ?? call.toolName) === TICKETING_TOOL_NAME;
 }
 
 /** Id of the last `form` tool call across the thread, in message order. */

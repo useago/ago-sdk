@@ -1,8 +1,16 @@
+import { buildSync } from "esbuild";
 import { defineConfig } from "vite";
 import { resolve } from "path";
 import dts from "unplugin-dts/vite";
 
 export default defineConfig({
+  // An opaque-origin sandbox cannot import the host's JS modules.
+  define: {
+    __AGO_TICKET_FRAME__: JSON.stringify(buildSync({
+      entryPoints: [resolve(import.meta.dirname, "src/widget/embed/frame.ts")],
+      bundle: true, minify: true, write: false, format: "iife",
+    }).outputFiles[0].text),
+  },
   plugins: [dts({ bundleTypes: true })],
   build: {
     lib: {

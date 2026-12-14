@@ -21,6 +21,11 @@ export type { AgoAutoContinueOptions } from "./client/autoContinue";
 // Types
 export type {
   AgoAgent,
+  IncidentInfoBanner,
+  PreChatFormStatus,
+  SdkHomePageConfig,
+  SdkHomeStarter,
+  SdkWidgetStarter,
   AgoAttachment,
   AgoClientEvents,
   AgoConfig,
@@ -42,6 +47,8 @@ export type {
   FeedbackDetails,
   FeedbackRating,
   FeedbackReason,
+  GuidedQuestion,
+  SuggestedActions,
   FormField,
   FormSchema,
   FunctionCallState,
@@ -260,3 +267,17 @@ export {
   TOOL_PROGRESS,
 } from "./widget/toolCallLabels";
 export type { RunningToolProgress } from "./widget/toolCallLabels";
+
+export type {
+  Portal,
+  PortalHome,
+  PortalAgent,
+  PortalConversationState,
+  KnowledgeLink,
+  KnowledgeNode,
+  KnowledgePage,
+  KnowledgePageRequest,
+  SharedConversation,
+  ShareLink,
+} from "./client/Portal";
+export type { PortalVoiceGrant, PortalVoiceEvent, PortalVoiceCall } from "./client/PortalVoice";

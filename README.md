@@ -44,6 +44,8 @@ the same two steps through its own guide:
 | <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/typescript/typescript-original.svg" width="14" /> Plain JavaScript / TypeScript | [Core guide](docs/general/core.md) |
 | <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/html5/html5-original.svg" width="14" /> Any website, no build step (`<script>`) | [Widget guide](docs/general/widget.md) |
 
+Building a [customer portal](docs/general/client-portal.md)? Use `client.portal` for the agent picker, shared conversations and live voice. Visitors can also [read articles shared with them](docs/general/client-portal.md#knowledge-base) without signing in.
+
 ## <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/react/react-original.svg" width="22" /> Try it in 30 seconds
 
 ```bash

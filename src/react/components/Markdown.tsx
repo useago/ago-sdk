@@ -1,6 +1,13 @@
 import React from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import markdown from "react-markdown";
+import gfm from "remark-gfm";
+
+// Node can return an ESM namespace for these external dependencies in the CommonJS build.
+function defaultFunction<T extends (...args: never[]) => unknown>(value: T | { default: T }): T {
+  return typeof value === "function" ? value : value.default;
+}
+
+const ReactMarkdown = defaultFunction(markdown);
 
 // ── Markdown renderers ──────────────────────────────────────────────
 // Lightweight, dependency-minimal counterpart to the main app's
@@ -255,11 +262,15 @@ const markdownComponents = {
   hr: MarkdownHr,
 };
 
-const remarkPlugins = [remarkGfm];
+const remarkPlugins = [defaultFunction(gfm)];
 
 export interface MarkdownProps {
   /** Raw markdown string to render. */
   content: string;
+  /** Override individual elements, e.g. for in-app documentation links. */
+  components?: {
+    [Tag in keyof React.JSX.IntrinsicElements]?: React.ComponentType<React.JSX.IntrinsicElements[Tag]>;
+  };
 }
 
 /**
@@ -268,8 +279,8 @@ export interface MarkdownProps {
  * element renderers. Used by {@link Message} but exported so consumers
  * building a custom chat UI can render assistant content the same way.
  */
-export const Markdown: React.FC<MarkdownProps> = ({ content }) => (
-  <ReactMarkdown remarkPlugins={remarkPlugins} components={markdownComponents}>
+export const Markdown: React.FC<MarkdownProps> = ({ content, components }) => (
+  <ReactMarkdown remarkPlugins={remarkPlugins} components={components ? { ...markdownComponents, ...components } : markdownComponents}>
     {content}
   </ReactMarkdown>
 );

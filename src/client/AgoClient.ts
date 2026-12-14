@@ -1,3 +1,4 @@
+import { mapToolCall } from "./toolCall";
 import type { ActivityEntry, ActivityInput } from "../activity/ActivityLedger";
 import { ActivityLedger } from "../activity/ActivityLedger";
 import { HttpClient, isAbortError } from "../api/HttpClient";
@@ -60,6 +61,7 @@ import type {
 import { ClientContextRegistry } from "../state/ClientContextRegistry";
 import type { PageStateBaseline } from "../state/pageStateDelta";
 import { computePageStateDelta, mergePageState } from "../state/pageStateDelta";
+import { mapSuggestedActions } from "./suggestedActions";
 import { SSEHandler } from "../streaming/SSEHandler";
 import { mapAttachment } from "../utils/attachments";
 import { appendFile, isNativeFile } from "../utils/uploadFile";
@@ -87,6 +89,7 @@ import type {
   ConversationSendOptions,
 } from "./AgoConversation";
 import { AgoError } from "./errors";
+import { PortalClient, type Portal } from "./Portal";
 import type {
   AgoClientEvents,
   AgoConfig,
@@ -156,12 +159,16 @@ interface RawTicketForm {
       message_type?: "info" | "warning" | "danger" | null;
     }>;
     conditional_field_id?: string | null;
+    conditional_typologies?: string[] | null;
     conditional_field_value?: string | null;
     conditional_field_values?: string[] | null;
   }>;
 }
 
 interface RawHomePage {
+  welcome_video_url?: string | null;
+  welcome_video_title?: string | null;
+  welcome_video_link_text?: string | null;
   title?: string | null;
   subtitle?: string | null;
   widget_starter?: {
@@ -180,6 +187,32 @@ interface RawHomePage {
 }
 
 interface RawSdkConfig {
+  pre_chat_form_status?: {
+    form_required: boolean;
+    completed_today: boolean;
+    assigned_permission_id?: string | null;
+    form?: {
+      enabled: boolean;
+      question_text: string;
+      options: Array<{
+        id: string;
+        label: string;
+        order: number;
+        permission_id?: string | null;
+        permission_name?: string | null;
+        permission_display_name?: string | null;
+        redirect_url: string;
+      }>;
+    } | null;
+  } | null;
+  incident_info_banners?: Array<{
+    id: string;
+    title: string;
+    message: string;
+    background_color: string;
+    text_color: string;
+    agent_ids: string[];
+  }>;
   permissions?: Array<{
     id?: string | null;
     name?: string | null;
@@ -241,6 +274,9 @@ type TurnStream = {
  */
 type Turn = {
   id: string;
+  localId?: string;
+  /** The original handle keeps its send queue and Stop until a redirected turn ends. */
+  source?: AgoConversation;
   /** Where its frames land. */
   conversation: AgoConversation;
   /** Server conversation id, `null` until a draft's first frame names it. */
@@ -308,6 +344,7 @@ function readDataFunctionName(fnName: string): string {
  */
 export class AgoClient {
   private httpClient: HttpClient;
+  readonly portal: Portal = new PortalClient(this);
   private functionRegistry: FunctionRegistry;
   private contextRegistry: ClientContextRegistry;
   private eventEmitter: EventEmitter<AgoClientEvents>;
@@ -595,6 +632,7 @@ export class AgoClient {
     conversation: AgoConversation,
     content: string,
     options: ConversationSendOptions,
+    localId: string,
   ): Promise<AgoMessage> {
     const clientFunctions = this.functionRegistry.getSchemas();
 
@@ -615,6 +653,14 @@ export class AgoClient {
       conversation_id: conversationId,
       agent_id: options.agentId || configAgent,
     };
+    const start = {
+      starter_id: options.starterId,
+      share_of: options.shareOf,
+      fork_of: options.forkOf,
+      permission_id: options.permissionId,
+    };
+    Object.assign(body, start);
+    if (options.transcriptionIds?.length) body.transcription_ids = options.transcriptionIds;
     if (metadata != null) body.metadata = metadata;
 
     // Include client functions if any are registered
@@ -636,6 +682,7 @@ export class AgoClient {
     }
 
     const turn = this.beginTurn(conversation);
+    turn.localId = localId;
     const stream = turn.stream!;
     let response: Response | null;
 
@@ -644,6 +691,12 @@ export class AgoClient {
       // Use FormData for file uploads
       const formData = new FormData();
       formData.append("content", content);
+      for (const [key, value] of Object.entries(start)) {
+        if (value !== undefined) formData.append(key, value);
+      }
+      if (options.transcriptionIds?.length) {
+        formData.append("transcription_ids", JSON.stringify(options.transcriptionIds));
+      }
       if (serializedMetadata !== undefined) {
         formData.append("metadata", serializedMetadata);
       }
@@ -692,7 +745,13 @@ export class AgoClient {
     // Stopped before the response arrived (see sendRequest): nothing streamed.
     if (!response) return this.buildStoppedMessage(turn, stream);
 
-    return this.processSSEResponse(response, turn);
+    const reply = await this.processSSEResponse(response, turn);
+    if ((options.shareOf || options.forkOf || turn.conversation !== conversation) && turn.conversationId) {
+      // The server alone knows the inherited prefix. A failed read must never resend the turn.
+      const copy = this.conversation(turn.conversationId);
+      if (!copy.isGenerating()) await copy._loadInherited().catch(() => undefined);
+    }
+    return reply;
   }
 
   /**
@@ -734,7 +793,7 @@ export class AgoClient {
     turn: Turn,
   ): Promise<AgoMessage> {
     const stream = turn.stream!;
-    const conversation = turn.conversation;
+    let conversation = turn.conversation;
     const ids = () => ({
       conversationId: turn.conversationId ?? "",
       messageId: turn.messageId ?? "",
@@ -743,6 +802,19 @@ export class AgoClient {
     const handler = new SSEHandler(
       {
         onRawChunk: (data) => {
+          const fork = data.conversation_forked;
+          if (
+            fork && turn.localId && !turn.messageId && fork.from === conversation.id &&
+            fork.to && fork.to !== fork.from && fork.to === data.thread?.id
+          ) {
+            const source = conversation;
+            conversation = this.conversation(fork.to);
+            turn.source = source;
+            turn.conversation = conversation;
+            turn.conversationId = fork.to;
+            source._moveQuestion(turn.localId, conversation);
+            if (this.activeConversationId === fork.from) this._followUser(fork.to);
+          }
           // Capture the ids the moment they appear: `stop()` addresses the turn by
           // message id, and a stop can land before the first content chunk.
           if (data.thread?.id && !turn.conversationId) {
@@ -969,8 +1041,7 @@ export class AgoClient {
       conversationId: turn.conversationId ?? turn.conversation.id,
       messageId,
     });
-    turn.conversation._turnEnded();
-    this.releaseIfUnused(turn.conversation);
+    this.releaseTurn(turn);
     return result;
   }
 
@@ -1055,8 +1126,16 @@ export class AgoClient {
       return;
     }
     this.turns.delete(turn.id);
+    this.releaseTurn(turn);
+  }
+
+  private releaseTurn(turn: Turn): void {
     turn.conversation._turnEnded();
     this.releaseIfUnused(turn.conversation);
+    if (turn.source) {
+      turn.source._turnEnded();
+      this.releaseIfUnused(turn.source);
+    }
   }
 
   /** POST the stop for a stream, once, never letting the failure escape. */
@@ -1215,24 +1294,25 @@ export class AgoClient {
   private turnIn(turn: Turn, conversationId: string): boolean {
     return (
       turn.conversationId === conversationId ||
+      turn.source?.id === conversationId ||
       turn.conversation === this.conversationObjects.get(conversationId)
     );
   }
 
   private readonly conversationHost: ConversationHost = {
-    runSend: (conversation, content, options) =>
-      this.runSend(conversation, content, options),
+    runSend: (conversation, content, options, localId) =>
+      this.runSend(conversation, content, options, localId),
     stopConversation: async (conversation) => {
       const results = await Promise.all([
         ...[...this.turns.values()]
-          .filter((turn) => turn.conversation === conversation)
+          .filter((turn) => turn.conversation === conversation || turn.source === conversation)
           .map((turn) => this.stopTurn(turn)),
         conversation._stopPolled(),
       ]);
       return results.find((result) => result !== null) ?? null;
     },
     hasTurn: (conversation) =>
-      [...this.turns.values()].some((turn) => turn.conversation === conversation),
+      [...this.turns.values()].some((turn) => turn.conversation === conversation || turn.source === conversation),
     isActive: (conversation) => this.activeConversationId === conversation.id,
     userSent: (conversation) => this._followUser(conversation.id),
     getConversation: (id) => this.loadConversation(id),
@@ -1432,6 +1512,7 @@ export class AgoClient {
       (message.content ?? "").trim() === "" &&
       !ranFunctions &&
       !(message.toolCalls && message.toolCalls.length > 0) &&
+      !message.suggestedActions &&
       !(message.followUpReplies && message.followUpReplies.length > 0);
 
     if (!isEmpty) return;
@@ -1792,6 +1873,7 @@ export class AgoClient {
         title?: string | null;
         created_at?: string | null;
         last_message_at?: string | null;
+        is_disabled?: boolean;
       }>;
       has_more?: boolean;
       total?: number;
@@ -1801,6 +1883,7 @@ export class AgoClient {
     const data: Conversation[] = rows.map((row) => ({
       id: String(row.id),
       title: row.title ?? "",
+      isDisabled: row.is_disabled,
       lastMessageDate: new Date(row.last_message_at ?? row.created_at ?? 0),
     }));
 
@@ -1849,9 +1932,15 @@ export class AgoClient {
         status: string;
         created_at: string;
         hidden?: boolean;
-        tool_call_data?: Array<Record<string, unknown>>;
+        tool_call_data?: import("./types").SSEChunkData[];
+        external_agent?: AgoMessage["externalAgent"] | null;
         attachments?: Array<Record<string, unknown>>;
-        sources?: Array<{ id: string; title: string; url?: string | null }>;
+        agent?: { id: string; name?: string; display_name?: string | null; icon?: string | null } | null;
+        reaction?: boolean | null;
+        feedback?: { reasons: FeedbackDetails["reasons"]; comment: string | null } | null;
+        suggested_actions?: AgoMessage["suggestedActions"] | null;
+        used_speech_to_text?: boolean;
+        sources?: Array<{ id: string; document_id?: string; is_external?: boolean; title: string; url?: string | null }>;
         follow_up_replies?: string[];
       }>;
     }>(`/api/sdk/v1/conversations/${conversationId}`);
@@ -1877,11 +1966,31 @@ export class AgoClient {
           status: m.status as AgoMessage["status"],
           createdAt: new Date(m.created_at),
           hidden: m.hidden,
+          agent: m.agent ? {
+            id: m.agent.id,
+            name: m.agent.name ?? "",
+            displayName: m.agent.display_name ?? undefined,
+            icon: m.agent.icon ?? undefined,
+          } : undefined,
+          externalAgent: m.external_agent ?? undefined,
+          reaction: m.reaction,
+          feedback: m.feedback
+            ? { reasons: m.feedback.reasons, comment: m.feedback.comment ?? undefined }
+            : undefined,
+          suggestedActions: mapSuggestedActions(m.suggested_actions),
+          usedSpeechToText: m.used_speech_to_text,
+          isVoiceMessage: m.role === "voice",
           sources:
             m.sources && m.sources.length > 0
-              ? m.sources.map(({ id, title, url }) => ({ id, title, url: url ?? undefined }))
+              ? m.sources.map(({ id, document_id, is_external, title, url }) => ({
+                  id,
+                  documentId: document_id,
+                  isExternal: is_external,
+                  title,
+                  url: url ?? undefined,
+                }))
               : undefined,
-          toolCalls: AgoClient.mapPersistedToolCalls(m.tool_call_data),
+          toolCalls: m.tool_call_data?.length ? m.tool_call_data.map(mapToolCall) : undefined,
           attachments:
             m.attachments && m.attachments.length > 0
               ? m.attachments.map(mapAttachment)
@@ -1927,40 +2036,6 @@ export class AgoClient {
     return this.live.getHandoff(conversationId);
   }
 
-  /**
-   * Map the backend's snake_case `tool_call_data` entries onto the camelCase
-   * {@link ToolCallData} shape used everywhere else in the SDK. Mirrors
-   * `SSEHandler.parseToolCall` so persisted and streamed tool calls match.
-   */
-  private static mapPersistedToolCalls(
-    raw?: Array<Record<string, unknown>>,
-  ): ToolCallData[] | undefined {
-    if (!raw || raw.length === 0) return undefined;
-    return raw.map((tc) => ({
-      id: String(tc.id ?? ""),
-      type: (tc.type as ToolCallData["type"]) ?? "status_message",
-      status: String(tc.status ?? "unknown"),
-      toolName: (tc.tool_name as string) ?? "",
-      toolDisplayName: tc.tool_display_name as string | undefined,
-      toolType: (tc.tool_type as string | null | undefined) ?? undefined,
-      messageId: (tc.message_id as string | null | undefined) ?? undefined,
-      conversationId: (tc.thread as { id?: string } | undefined)?.id,
-      message: tc.message as string | undefined,
-      formSchema: tc.form_schema as ToolCallData["formSchema"],
-      data: tc.data as Record<string, unknown> | undefined,
-      functionName: tc.function_name as string | undefined,
-      arguments: tc.arguments as Record<string, unknown> | undefined,
-      displayMode: tc.display_mode as ToolCallData["displayMode"],
-      askToTalkToHuman: tc.ask_to_talk_to_human as boolean | undefined,
-      allowedToCreateTicket: tc.allowed_to_create_ticket as boolean | undefined,
-      ticket: tc.ticket as ToolCallData["ticket"],
-      mode: tc.mode as ToolCallData["mode"],
-      ticketFormId: tc.ticket_form_id as string | undefined,
-      embedHtml: tc.embed_html as string | undefined,
-      embedDescription: tc.embed_description as string | undefined,
-    }));
-  }
-
   // ─────────────────────────────────────────────────────────────────
   // Audio, config and tickets
   // ─────────────────────────────────────────────────────────────────
@@ -1985,7 +2060,8 @@ export class AgoClient {
       formData,
       { signal: options?.signal, uriFiles: isNativeFile(file) }
     );
-    return response.json();
+    const raw: { text: string; transcription_id?: string } = await response.json();
+    return { ...raw, transcriptionId: raw.transcription_id };
   }
 
   /** The requested language, before UI fallback. */
@@ -2003,7 +2079,34 @@ export class AgoClient {
     const query = new URLSearchParams({ ticket_form_i18n: "1" });
     query.set("language", formConfigLanguage(this.config.language));
     const raw = await this.httpClient.get<RawSdkConfig>(`/api/sdk/v1/config?${query}`);
+    const status = raw.pre_chat_form_status;
     return {
+      preChatFormStatus: status ? {
+        formRequired: status.form_required,
+        completedToday: status.completed_today,
+        assignedPermissionId: status.assigned_permission_id ?? undefined,
+        form: status.form ? {
+          enabled: status.form.enabled,
+          questionText: status.form.question_text,
+          options: status.form.options.map((option) => ({
+            id: option.id,
+            label: option.label,
+            order: option.order,
+            permissionId: option.permission_id ?? undefined,
+            permissionName: option.permission_name ?? undefined,
+            permissionDisplayName: option.permission_display_name ?? undefined,
+            redirectUrl: option.redirect_url || undefined,
+          })),
+        } : undefined,
+      } : undefined,
+      incidentInfoBanners: raw.incident_info_banners?.map((banner) => ({
+        id: banner.id,
+        title: banner.title,
+        message: banner.message,
+        backgroundColor: banner.background_color,
+        textColor: banner.text_color,
+        agentIds: banner.agent_ids,
+      })),
       permissions: (raw.permissions ?? []).map((p) => ({
         id: p.id ?? undefined,
         name: p.name ?? undefined,
@@ -2025,6 +2128,31 @@ export class AgoClient {
       remoteAssist: { enabled: !!raw.remote_assist?.enabled },
       visitorEmailRequired: !!raw.visitor_email_required,
       visitorEmail: raw.visitor_email || undefined,
+    };
+  }
+
+  async submitPreChatForm(optionId: string): Promise<{
+    assignedPermissionId: string;
+    visitorEmailRequired: boolean;
+  }> {
+    const response = await this.httpClient.post<{
+      assigned_permission_id: string;
+      visitor_email_required: boolean;
+    }>("/api/sdk/v1/pre-chat-form/submit", { option_id: optionId });
+    return {
+      assignedPermissionId: response.assigned_permission_id,
+      visitorEmailRequired: response.visitor_email_required,
+    };
+  }
+
+  async getUnreadCount(): Promise<{ unreadCount: number; lastUnreadConversationId: string | null }> {
+    const unread = await this.httpClient.get<{
+      unread_count: number;
+      last_unread_conversation_id: string | null;
+    }>("/api/sdk/v1/conversations/unread");
+    return {
+      unreadCount: unread.unread_count,
+      lastUnreadConversationId: unread.last_unread_conversation_id,
     };
   }
 
@@ -2052,6 +2180,9 @@ export class AgoClient {
     return {
       title: raw.title ?? undefined,
       subtitle: raw.subtitle ?? undefined,
+      welcomeVideoUrl: raw.welcome_video_url ?? undefined,
+      welcomeVideoTitle: raw.welcome_video_title ?? undefined,
+      welcomeVideoLinkText: raw.welcome_video_link_text ?? undefined,
       starters: (raw.home_starters ?? []).flatMap((s) => {
         const label = s.description || s.title || "";
         const message = s.initial_message || label;
@@ -2115,6 +2246,7 @@ export class AgoClient {
           messageType: o.message_type ?? "info",
         })),
         conditionalFieldId: f.conditional_field_id ?? undefined,
+        conditionalTypologies: f.conditional_typologies ?? undefined,
         conditionalFieldValue: f.conditional_field_value ?? undefined,
         conditionalFieldValues: f.conditional_field_values ?? undefined,
       })),
@@ -2439,14 +2571,14 @@ export class AgoClient {
    * Confirm a tool call
    */
   async confirmToolCall(toolCallId: string): Promise<void> {
-    await this.httpClient.post(`/api/tool-calls/${toolCallId}/confirm/`);
+    await this.httpClient.post(`/api/sdk/v1/tool-calls/${encodeURIComponent(toolCallId)}/confirm`);
   }
 
   /**
    * Reject a tool call
    */
   async rejectToolCall(toolCallId: string): Promise<void> {
-    await this.httpClient.post(`/api/tool-calls/${toolCallId}/reject/`);
+    await this.httpClient.post(`/api/sdk/v1/tool-calls/${encodeURIComponent(toolCallId)}/reject`);
   }
 
   // ─────────────────────────────────────────────────────────────────
@@ -3409,6 +3541,7 @@ export class AgoClient {
    * Clean up resources
    */
   destroy(): void {
+    this.portal.disconnectVoice();
     this.proactive?.destroy();
     this.proactive = null;
     this.errorWatcher?.destroy();
