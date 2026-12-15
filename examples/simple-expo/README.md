@@ -30,11 +30,8 @@ It talks to the public playground (`https://playground.api.useago.com`, agent
 
 ## Run it
 
-`@useago/sdk/native` is not published yet, so the app installs a tarball of the
-local build:
-
 ```bash
-npm run sdk        # build the SDK at the repo root, pack it here, install everything
+npm ci             # install the published SDK and the app's dependencies
 npm start          # then scan the QR code with Expo Go (Android or iOS)
 ```
 
@@ -42,4 +39,6 @@ npm start          # then scan the QR code with Expo Go (Android or iOS)
 If the emulator cannot reach Metro, run `adb reverse tcp:8081 tcp:8081` and start with
 `npx expo start --android --localhost`.
 
-After changing the SDK source, run `npm run sdk` again.
+To test local SDK changes, run `npm ci` at the repository root once. Then run
+`npm run sdk` here after each SDK change. It builds and installs a local tarball
+without changing the lockfile. Run `npm ci` here to switch back to the published SDK.
