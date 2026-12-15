@@ -156,7 +156,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "react-markdown": "^9.0.0",
+    "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1"
   },
   "peerDependencies": {
@@ -178,9 +178,10 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.0",
     "@eslint/js": "^10.0.1",
+    "@microsoft/api-extractor": "^7.61.0",
     "@playwright/test": "^1.65.2",
     "@rrweb/record": "2.2.2",
-    "@types/node": "^20.0.0",
+    "@types/node": "^20.19.43",
     "@types/react": "^18.0.0",
     "@types/react-dom": "^18.0.0",
     "@typescript-eslint/eslint-plugin": "^8.75.0",
@@ -195,18 +196,10 @@
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
     "typescript": "^6.0.3",
-    "vite": "^8.0.0",
-    "vite-plugin-dts": "^4.0.0",
+    "unplugin-dts": "^1.1.2",
+    "vite": "^8.4.4",
     "vitest": "^4.0.0",
     "vue": "^3.5.32"
-  },
-  "overrides": {
-    "@microsoft/api-extractor": {
-      "minimatch": "^11.0.12"
-    },
-    "@vue/language-core": {
-      "minimatch": "^11.0.12"
-    }
   },
   "keywords": [
     "ago",

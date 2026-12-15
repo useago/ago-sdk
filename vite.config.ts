@@ -1,27 +1,22 @@
 import { defineConfig } from "vite";
 import { resolve } from "path";
-import dts from "vite-plugin-dts";
+import dts from "unplugin-dts/vite";
 
 export default defineConfig({
-  plugins: [
-    dts({
-      insertTypesEntry: true,
-      rollupTypes: true,
-    }),
-  ],
+  plugins: [dts({ bundleTypes: true })],
   build: {
     lib: {
       entry: {
-        index: resolve(__dirname, "src/index.ts"),
-        react: resolve(__dirname, "src/react/index.ts"),
-        native: resolve(__dirname, "src/native/index.ts"),
-        vue: resolve(__dirname, "src/vue/index.ts"),
-        angular: resolve(__dirname, "src/angular/index.ts"),
-        helpers: resolve(__dirname, "src/helpers/index.ts"),
-        support: resolve(__dirname, "src/support/index.ts"),
-        widget: resolve(__dirname, "src/widget/index.ts"),
-        devtools: resolve(__dirname, "src/devtools/index.ts"),
-        testing: resolve(__dirname, "src/testing/index.ts"),
+        index: resolve(import.meta.dirname, "src/index.ts"),
+        react: resolve(import.meta.dirname, "src/react/index.ts"),
+        native: resolve(import.meta.dirname, "src/native/index.ts"),
+        vue: resolve(import.meta.dirname, "src/vue/index.ts"),
+        angular: resolve(import.meta.dirname, "src/angular/index.ts"),
+        helpers: resolve(import.meta.dirname, "src/helpers/index.ts"),
+        support: resolve(import.meta.dirname, "src/support/index.ts"),
+        widget: resolve(import.meta.dirname, "src/widget/index.ts"),
+        devtools: resolve(import.meta.dirname, "src/devtools/index.ts"),
+        testing: resolve(import.meta.dirname, "src/testing/index.ts"),
       },
       formats: ["es", "cjs"],
       fileName: (format, entryName) => {
