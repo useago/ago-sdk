@@ -65,12 +65,6 @@ export interface AgoWidgetConfig {
   metadata?: Record<string, unknown>;
 }
 
-declare global {
-  interface Window {
-    AGO: AgoWidgetConfig;
-  }
-}
-
 // ── mountChatWidget API ──────────────────────────────────────────────
 
 /**

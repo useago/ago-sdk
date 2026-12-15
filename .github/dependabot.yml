@@ -6,10 +6,26 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 10
     groups:
+      # Keep major upgrades such as TypeScript separate from routine updates.
       dev-dependencies:
         dependency-type: "development"
+        update-types: ["minor", "patch"]
+      react-major:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+        update-types: ["major"]
       production-dependencies:
         dependency-type: "production"
+
+  - package-ecosystem: "npm"
+    directories: ["/examples/*"]
+    schedule:
+      interval: "weekly"
+    versioning-strategy: "lockfile-only"
+    allow:
+      - dependency-type: "all"
+    groups:
+      example-dependencies:
+        patterns: ["*"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
