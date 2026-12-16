@@ -180,7 +180,7 @@
     "@eslint/js": "^10.0.1",
     "@microsoft/api-extractor": "^7.61.0",
     "@playwright/test": "^1.65.2",
-    "@rrweb/record": "2.2.2",
+    "@rrweb/record": "2.4.0",
     "@types/node": "^20.19.43",
     "@types/react": "^18.0.0",
     "@types/react-dom": "^18.0.0",
