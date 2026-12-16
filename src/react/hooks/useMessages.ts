@@ -72,14 +72,20 @@ export function useMessages({
   const loadingRef = useRef(false);
   loadingRef.current = isLoading;
 
+  // The conversation whose transcript this hook holds. Starts empty even when the
+  // prop is set on the first render, so that conversation still gets loaded.
+  const shownIdRef = useRef<string | undefined>(undefined);
+
   // Load messages when conversation ID changes
   useEffect(() => {
-    if (initialConversationId && initialConversationId !== conversationId) {
+    if (initialConversationId && initialConversationId !== shownIdRef.current) {
+      shownIdRef.current = initialConversationId;
+      conversationIdRef.current = initialConversationId;
       setConversationId(initialConversationId);
       loadMessages(initialConversationId);
     }
-    // Intentionally keyed on the prop only: `conversationId` is compared inside
-    // the guard, and `loadMessages` is recreated every render (not memoized).
+    // Intentionally keyed on the prop only: `loadMessages` is recreated every
+    // render (not memoized).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialConversationId]);
 
@@ -122,6 +128,7 @@ export function useMessages({
       // Update conversation ID if this is a new conversation
       if (!conversationIdRef.current) {
         conversationIdRef.current = data.conversationId;
+        shownIdRef.current = data.conversationId;
         setConversationId(data.conversationId);
       }
       // This hook's own send keeps its optimistic bubble, now tied to the real id.
@@ -358,6 +365,7 @@ export function useMessages({
         // Update conversation ID if new
         if (response.conversationId && !conversationIdRef.current) {
           conversationIdRef.current = response.conversationId;
+          shownIdRef.current = response.conversationId;
           setConversationId(response.conversationId);
         }
         placeholdersRef.current.delete(response.id);
@@ -428,6 +436,7 @@ export function useMessages({
   const clearMessages = useCallback(() => {
     setMessages([]);
     conversationIdRef.current = undefined;
+    shownIdRef.current = undefined;
     setConversationId(undefined);
     setError(null);
   }, []);
