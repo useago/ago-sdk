@@ -70,6 +70,11 @@ export type { UseFormCollectorResult } from "../react/hooks/useFormCollector";
 // Core types
 export type {
   AgoAgent,
+  IncidentInfoBanner,
+  PreChatFormStatus,
+  SdkHomePageConfig,
+  SdkHomeStarter,
+  SdkWidgetStarter,
   AgoAttachment,
   AgoConfig,
   AgoFetch,
@@ -81,8 +86,24 @@ export type {
   FeedbackDetails,
   FeedbackRating,
   FeedbackReason,
+  GuidedQuestion,
+  SuggestedActions,
   PaginatedResult,
   ToolCallData,
 } from "../client/types";
 export { FEEDBACK_REASONS } from "../client/types";
 export type { StorageLike } from "../state/createStore";
+
+export type {
+  Portal,
+  PortalHome,
+  PortalAgent,
+  PortalConversationState,
+  KnowledgeLink,
+  KnowledgeNode,
+  KnowledgePage,
+  KnowledgePageRequest,
+  SharedConversation,
+  ShareLink,
+} from "../client/Portal";
+export type { PortalVoiceGrant, PortalVoiceEvent, PortalVoiceCall } from "../client/PortalVoice";

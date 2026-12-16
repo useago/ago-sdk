@@ -4,6 +4,7 @@ Runnable example apps for `@useago/sdk`, one per stack.
 
 | Example | Stack | Entry |
 | --- | --- | --- |
+| [`client-portal/`](client-portal/) | React + Vite, client portal for anonymous visitors and signed-in customers using the local SDK build | [Setup](client-portal/README.md) |
 | `simple-react/` | React + Vite | `npm run dev` |
 | `glacier/` | React + Vite (ice-cream shop: functions + navigation) | `npm run dev` |
 | `simple-expo/` | React Native (Expo + expo-router): a Tut Tut-style delivery app where the assistant fills the order form, tracks parcels and quotes prices. See its [README](simple-expo/README.md) to test a local SDK build. | `npm start` |
@@ -14,7 +15,7 @@ Runnable example apps for `@useago/sdk`, one per stack.
 | `vue-widget/` | Embeddable widget in Vue | open `index.html` |
 | `simple-mpa/` | Static multi-page shop (every link reloads, like PrestaShop): the agent opens pages and the chat carries over. Uses the local build | `node examples/simple-mpa/serve.mjs` |
 
-The examples default to the public demo account, so they answer out of the box
+The signed-in portal needs a customer JWT. Most other examples default to the public demo account, so they answer out of the box
 with no signup and no API key:
 
 ```
@@ -27,7 +28,7 @@ and set `agent` to your own slug to chat with your agents.
 
 ## How they depend on the SDK
 
-The bundled `package.json` files use the **published package**, so each example
+Unless marked as using the local build, examples use the **published package** and each one
 runs the same way an external user would:
 
 ```json

@@ -216,6 +216,34 @@ describe("sending while the same conversation is answering", () => {
     expect((await second).content).toBe("Answer two");
   });
 
+  it.each(["handle", "id"])("keeps a redirected turn queued and stoppable by source %s", async (by) => {
+    const client = makeClient();
+    const source = client.conversation("source");
+    const first = await startAnswer(client, source.id, "first");
+    const second = source.sendMessage("second");
+    first.stream.push({
+      conversation_forked: { from: "source", to: "copy" },
+      thread: { id: "copy" },
+    });
+    first.stream.push({ message_id: "m1", thread: { id: "copy" }, content: "private" });
+    await flush();
+
+    expect(server.streams).toHaveLength(1);
+    expect(client.isGenerating("source")).toBe(true);
+    expect(assistant(source.getMessages())).toHaveLength(0);
+    if (by === "handle") await source.stop();
+    else await client.stop("source");
+    expect(first.stream.signal?.aborted).toBe(true);
+    expect(server.calls.filter((c) => c.url.endsWith("/messages/m1/stop"))).toHaveLength(1);
+    await first.sent;
+    await vi.waitFor(() => expect(server.streams).toHaveLength(2));
+    expect(server.streams[1].body).toMatchObject({ content: "second" });
+    server.streams[1].end();
+    await second;
+    expect(source.isGenerating()).toBe(false);
+    client.destroy();
+  });
+
   it("goes through the same queue for the global sendMessage", async () => {
     const client = makeClient();
     const first = client.sendMessage("first", { conversationId: "cA" });

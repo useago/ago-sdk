@@ -1,3 +1,4 @@
+import { mapToolCall } from "../client/toolCall";
 import type {
   AgoAttachment,
   AgoMessage,
@@ -5,6 +6,7 @@ import type {
   ToolCallData,
   SSEChunkData,
 } from "../client/types";
+import { mapSuggestedActions } from "../client/suggestedActions";
 import { AgoStreamError } from "../client/errors";
 import { mapAttachment } from "../utils/attachments";
 import { logger } from "../utils/logger";
@@ -97,6 +99,7 @@ export class SSEHandler {
   private toolCalls: ToolCallData[] = [];
   private sources: AgoSource[] = [];
   private attachments: AgoAttachment[] = [];
+  private suggestedActions?: AgoMessage["suggestedActions"];
   private followUpReplies: string[] = [];
   private isFirstChunk = true;
   private answerCompleteEmitted = false;
@@ -290,12 +293,15 @@ export class SSEHandler {
       this.message.status = data.status as AgoMessage["status"];
     }
 
+    if (data.external_agent) this.message.externalAgent = data.external_agent;
+
     // Handle agent
     if (data.agent) {
       this.message.agent = {
         id: data.agent.id,
         name: data.agent.name,
-        displayName: data.agent.display_name,
+        displayName: data.agent.display_name ?? data.agent.displayName,
+        icon: data.agent.icon ?? undefined,
       };
     }
 
@@ -305,6 +311,8 @@ export class SSEHandler {
         const doc = s.knowledge_document;
         return {
           id: doc.id,
+          documentId: doc.id,
+          isExternal: !!(doc.use_external_link || (doc.knowledge_source?.documents_use_external_link && doc.external_link_url)),
           title: doc.title,
           url: doc.use_external_link ? doc.external_link_url : doc.internal_link_url,
         };
@@ -356,7 +364,7 @@ export class SSEHandler {
 
     // Handle standard tool call UI events
     if (data.tool_call_data && data.type && data.type !== "client_function") {
-      const toolCall = this.parseToolCall(data);
+      const toolCall = mapToolCall(data);
       this.callbacks.onToolCall?.(toolCall);
 
       const existingIndex = this.toolCalls.findIndex((t) => t.id === toolCall.id);
@@ -382,6 +390,11 @@ export class SSEHandler {
       this.attachments = data.attachments.map((raw) =>
         mapAttachment(raw as Parameters<typeof mapAttachment>[0]),
       );
+    }
+
+    if (data.suggested_actions && !data.background_agent) {
+      const next = mapSuggestedActions(data.suggested_actions);
+      if (next) this.suggestedActions = next;
     }
 
     // Handle follow-up replies
@@ -417,32 +430,6 @@ export class SSEHandler {
     }
   }
 
-  private parseToolCall(data: SSEChunkData): ToolCallData {
-    return {
-      id: data.id || "",
-      type: (data.type as ToolCallData["type"]) || "status_message",
-      status: data.status || "unknown",
-      toolName: data.tool_name || "",
-      toolDisplayName: data.tool_display_name,
-      toolType: data.tool_type ?? undefined,
-      messageId: data.message_id ?? undefined,
-      conversationId: data.thread?.id,
-      message: data.message,
-      formSchema: data.form_schema,
-      data: data.data,
-      functionName: data.function_name,
-      arguments: data.arguments,
-      displayMode: data.display_mode,
-      askToTalkToHuman: data.ask_to_talk_to_human,
-      allowedToCreateTicket: data.allowed_to_create_ticket,
-      ticket: data.ticket,
-      mode: data.mode,
-      ticketFormId: data.ticket_form_id,
-      embedHtml: data.embed_html,
-      embedDescription: data.embed_description,
-    };
-  }
-
   /** Snapshot the accumulated message. Shared by the answer-complete and final builds. */
   private buildMessage(): AgoMessage {
     return {
@@ -452,8 +439,10 @@ export class SSEHandler {
       role: "assistant",
       status: this.message.status || "DONE",
       agent: this.message.agent,
+      externalAgent: this.message.externalAgent,
       sources: this.sources.length > 0 ? this.sources : undefined,
       toolCalls: this.toolCalls.length > 0 ? this.toolCalls : undefined,
+      suggestedActions: this.suggestedActions,
       followUpReplies:
         this.followUpReplies.length > 0 ? this.followUpReplies : undefined,
       // Absent rather than undefined: a merge must not wipe attachments it

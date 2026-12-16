@@ -64,6 +64,7 @@ export interface ConversationHost {
     conversation: AgoConversation,
     content: string,
     options: ConversationSendOptions,
+    localId: string,
   ): Promise<AgoMessage>;
   stopConversation(conversation: AgoConversation): Promise<StopMessageResult | null>;
   hasTurn(conversation: AgoConversation): boolean;
@@ -200,7 +201,7 @@ export class AgoConversation {
       } else {
         this.notify();
       }
-      return await this.host.runSend(this, content, options);
+      return await this.host.runSend(this, content, options, userMessage.id);
     } catch (error) {
       this.messages = this.messages.filter((m) => m.id !== userMessage.id);
       this.error = error instanceof Error ? error : new Error(String(error));
@@ -278,6 +279,16 @@ export class AgoConversation {
    * the first result). Messages already streamed locally are kept.
    */
   load(): Promise<Conversation> {
+    return this.loadHistory(false);
+  }
+
+  /** @internal Reconcile a fork without replaying it into the active page's form collectors. */
+  _loadInherited(): Promise<Conversation> {
+    if (!this.isLoading) this.loadPromise = null;
+    return this.loadHistory(true);
+  }
+
+  private loadHistory(silent: boolean): Promise<Conversation> {
     if (this.draft) {
       return Promise.resolve({
         id: this.currentId,
@@ -287,12 +298,17 @@ export class AgoConversation {
       });
     }
     if (!this.loadPromise) {
+      const previousError = this.error;
       this.isLoading = true;
       this.notify();
       const mark = this.seq;
-      this.loadPromise = this.host.getConversation(this.currentId).then(
+      const pending = silent
+        ? this.host.fetchConversation(this.currentId)
+        : this.host.getConversation(this.currentId);
+      this.loadPromise = pending.then(
         (conversation) => {
           this.applyServerMessages(conversation.messages ?? [], mark);
+          if (this.error === previousError) this.error = null;
           this.title = conversation.title?.trim() || this.title;
           this.isLoading = false;
           this.loaded = true;
@@ -327,6 +343,28 @@ export class AgoConversation {
   /** @internal */
   _isRetained(): boolean {
     return this.listeners.size > 0 || this.handlerCount > 0 || this.isGenerating();
+  }
+
+  /** Reconcile an already loaded conversation after a change made outside the stream. */
+  reload(): Promise<Conversation> {
+    if (!this.isLoading) this.loadPromise = null;
+    return this.load();
+  }
+
+  /** @internal Only the optimistic question belongs to the new turn, never the source history. */
+  _moveQuestion(localId: string, destination: AgoConversation): void {
+    const question = this.messages.find((item) => item.id === localId);
+    if (!question) return;
+    this.messages = this.messages.filter((item) => item !== question);
+    this.localSeq.delete(localId);
+    const id = `local-${++destination.seq}`;
+    destination.localSeq.set(id, destination.seq);
+    destination.messages = [
+      ...destination.messages,
+      { ...question, id, conversationId: destination.id },
+    ];
+    this.notify();
+    destination._turnStarted();
   }
 
   /** @internal The draft's first frame named the server conversation. */

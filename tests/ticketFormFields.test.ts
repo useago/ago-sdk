@@ -50,6 +50,49 @@ describe("ticket form questions", () => {
     expect(values).toEqual({ parent: "no", internal: "default" });
   });
 
+  it("drops a whole branch when its request type changes, even for required fields", () => {
+    const f = form([
+      field("incident", { conditionalTypologies: ["Incident"], required: true }),
+      field("details", { conditionalFieldId: "incident", conditionalFieldValues: ["yes"], required: true }),
+    ]);
+    const state = createTicketFormState({ typology: "Incident" }, f, "");
+    state.customFields = { incident: "yes", details: "Lost" };
+    expect(visibleCustomFields(f, state.customFields, "Incident")).toHaveLength(2);
+    state.ticket.typology = "Question";
+    expect(visibleCustomFields(f, state.customFields, "Question")).toHaveLength(0);
+    pruneCustomFields(f, state.customFields, "Question");
+    expect(state.customFields).toEqual({});
+    expect(computeTicketFormErrors(f, state, labels, false)).toEqual({});
+  });
+
+  it("validates calendar dates, including prefilled dates that the browser cannot display", () => {
+    const f = form([field("when", { type: "date", required: true, regexpForValidation: "^[0-9]{2}/[0-9]{2}/[0-9]{4}$" })]);
+    const state = createTicketFormState({ custom_fields: { when: "2025-02-29" } }, f, "");
+    expect(computeTicketFormErrors(f, state, labels, false).when).toBeTruthy();
+    state.customFields.when = "2024-02-29";
+    expect(computeTicketFormErrors(f, state, labels, false)).toEqual({});
+  });
+
+  it.each([
+    ["fr", "02/03/2026", "2026-03-02"],
+    ["en-US", "02/03/2026", "2026-02-03"],
+    ["fr", "03/25/2026", "2026-03-25"],
+    ["fr", "25032026", "2026-03-25"],
+    ["en", "2026-03-25T10:00:00", "2026-03-25"],
+  ])("normalizes prefilled dates in %s (%s)", (language, when, iso) => {
+    const f = form([field("when", { type: "date" })]);
+    const state = createTicketFormState({ custom_fields: { when } }, f, "", language);
+    expect(state.customFields.when).toBe(iso);
+  });
+
+  it("keeps configured date options in their original format", () => {
+    const when = "25/03/2026";
+    const f = form([field("when", { type: "date", required: true, options: [option(when)] })]);
+    const state = createTicketFormState({ custom_fields: { when } }, f, "", "fr");
+    expect(state.customFields.when).toBe(when);
+    expect(computeTicketFormErrors(f, state, labels, false)).toEqual({});
+  });
+
   it("handles cycles without exposing their fields or crashing", () => {
     const f = form([
       field("a", { conditionalFieldId: "b", conditionalFieldValues: ["yes"] }),

@@ -36,6 +36,7 @@ const concepts = [
   'docs/general/multi-page-sites.md',
   'docs/general/events-and-streaming.md',
   'docs/general/configuration.md',
+  'docs/general/client-portal.md',
   'docs/general/human-takeover-and-remote-assist.md',
 ];
 

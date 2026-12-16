@@ -147,7 +147,7 @@
     "build": "npm run clean && vite build && npm run build:cts-types && npm run build:llms",
     "build:cts-types": "for f in $(find dist -name '*.d.ts'); do cp \"$f\" \"${f%.d.ts}.d.cts\"; done",
     "prepublishOnly": "npm run lint && npm run typecheck && npm test && npm run build && npm run check:package",
-    "check:package": "publint --strict && attw --pack . --profile node16",
+    "check:package": "publint --strict && attw --pack . --profile node16 && tsc --ignoreConfig --noEmit --module node16 --strict tests/types/portal.cts && node tests/types/markdown.cjs",
     "dev": "vite build --watch",
     "test": "vitest run",
     "test:watch": "vitest",

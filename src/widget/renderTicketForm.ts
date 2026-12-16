@@ -87,6 +87,7 @@ export function createTicketFormState(
   prefill: ToolCallTicketPrefill | undefined,
   form: TicketForm | null,
   email: string,
+  language?: string | null,
 ): TicketFormState {
   const customFields: Record<string, string> = {};
   if (form) {
@@ -108,7 +109,9 @@ export function createTicketFormState(
             f.id === key ||
             (f.prefillAliases?.length ? f.prefillAliases.includes(key) : (f.title ? sanitizeTitle(f.title) === key : false)),
         );
-        if (match) customFields[fieldKey(match)] = value;
+        if (match) {
+          customFields[fieldKey(match)] = usesDateInput(match) ? prefillDate(value, language) : value;
+        }
       }
     }
   }
@@ -136,13 +139,50 @@ export function hydrateTicketFormState(
   state: TicketFormState,
   prefill: ToolCallTicketPrefill | undefined,
   form: TicketForm,
+  language?: string | null,
 ): void {
-  const fresh = createTicketFormState(prefill, form, state.email);
+  const fresh = createTicketFormState(prefill, form, state.email, language);
   state.customFields = { ...fresh.customFields, ...state.customFields };
   pruneCustomFields(form, state.customFields, state.ticket.typology);
 }
 
-/** Port of `computeErrorsContactForm` plus the unknown-visitor email check. */
+function prefillDate(raw: string, language?: string | null): string {
+  const value = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return value;
+    return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+      .map(part => String(part).padStart(2, "0")).join("-");
+  }
+  if (/^\d{4}-/.test(value)) return value;
+  const parts = value.match(/^(\d{1,2})[./ -]?(\d{1,2})[./ -]?(\d{4})$/);
+  if (!parts) return value;
+  const [, first, second, year] = parts;
+  let monthFirst = false;
+  try {
+    monthFirst = new Intl.DateTimeFormat(language || undefined, {
+      day: "2-digit", month: "2-digit",
+    }).formatToParts(new Date(2000, 0, 1))[0].type === "month";
+  } catch {
+    // Invalid locale hints fall back to day first.
+  }
+  for (const swap of [monthFirst, !monthFirst]) {
+    const [month, day] = swap ? [first, second] : [second, first];
+    const iso = [year, month.padStart(2, "0"), day.padStart(2, "0")].join("-");
+    if (validDate(iso)) return iso;
+  }
+  return value;
+}
+
+function usesDateInput(field: TicketField): boolean {
+  return field.type === "date" && field.options.length === 0;
+}
+
+function validDate(value: string): boolean {
+  const date = new Date(value);
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 export function computeTicketFormErrors(
   form: TicketForm,
   state: TicketFormState,
@@ -164,6 +204,11 @@ export function computeTicketFormErrors(
       errors[fieldKey(field)] = formatFormTemplate(labels.fieldRequired, {
         fieldTitle: field.title ?? "",
       });
+    } else if (usesDateInput(field)) {
+      // The control always submits ISO, even if an old text field expected a localized date.
+      if (value && !validDate(value)) {
+        errors[fieldKey(field)] = formatFormTemplate(labels.fieldFormatInvalid, { fieldTitle: field.title ?? "" });
+      }
     } else if (field.regexpForValidation && value?.trim()) {
       // Invalid admin patterns should not crash the entire form.
       try {
@@ -382,7 +427,12 @@ export function createTicketFormView(opts: TicketFormViewOptions): TicketFormVie
   function validate(): boolean {
     if (!ticketForm) return false;
     state.errors = computeTicketFormErrors(ticketForm, state, labels, opts.requireEmail);
-    return Object.keys(state.errors).length === 0;
+    const valid = Object.keys(state.errors).length === 0;
+    if (valid && state.submitError?.description === "pleaseCheckFields") {
+      state.submitError = null;
+      root.querySelector(".ago-ticket-form__submit-error")?.remove();
+    }
+    return valid;
   }
 
   async function submit(): Promise<void> {
@@ -444,7 +494,7 @@ export function createTicketFormView(opts: TicketFormViewOptions): TicketFormVie
     if (state.submittedOnce) validate();
   }
 
-  function buildCustomField(field: TicketField): HTMLElement {
+  function buildCustomField(field: TicketField, refresh: (editing: HTMLElement) => void): HTMLElement {
     const key = fieldKey(field);
     const id = `ago-ticket-field-${key}`;
     const value = state.customFields[key] ?? "";
@@ -526,7 +576,7 @@ export function createTicketFormView(opts: TicketFormViewOptions): TicketFormVie
       return group;
     }
     const input = document.createElement("input");
-    input.type = "text";
+    input.type = usesDateInput(field) ? "date" : "text";
     input.id = id;
     input.value = value;
     applyControlState(input, !!error, disabled);
@@ -537,9 +587,8 @@ export function createTicketFormView(opts: TicketFormViewOptions): TicketFormVie
         validate();
         paintErrors();
       }
+      refresh(group);
     });
-    // Reveal the next field once the user leaves a filled text field.
-    input.addEventListener("change", () => render());
     group.appendChild(input);
     if (error) group.appendChild(errorEl(error));
     return group;
@@ -653,11 +702,6 @@ export function createTicketFormView(opts: TicketFormViewOptions): TicketFormVie
       root.appendChild(group);
     }
 
-    const showTypology = (form.showSubject && !!state.ticket.subject) || !form.showSubject;
-    const showPriority = showTypology && (!!state.ticket.typology || !form.showTypology);
-    const hasPriority = form.showPriority && priorityAllowed(form, state.ticket.typology);
-    const showFields = showPriority && (!!state.ticket.priority || !hasPriority);
-
     if (form.showSubject) {
       const group = fieldGroup();
       group.dataset.agoErrorFor = "subject";
@@ -668,87 +712,109 @@ export function createTicketFormView(opts: TicketFormViewOptions): TicketFormVie
       input.value = state.ticket.subject;
       applyControlState(input, !!state.errors.subject, disabled);
       input.addEventListener("input", () => {
+        const toggle = !!state.ticket.subject !== !!input.value;
         state.ticket.subject = input.value;
+        if (toggle) renderBranch();
         onTicketInput();
         paintErrors();
       });
-      // The typology select appears once a subject exists.
-      input.addEventListener("change", () => render());
       group.appendChild(input);
       if (state.errors.subject) group.appendChild(errorEl(state.errors.subject));
       root.appendChild(group);
     }
 
-    if (showTypology && form.showTypology) {
-      const group = fieldGroup();
-      group.dataset.agoErrorFor = "typology";
-      group.appendChild(labelEl(labels.typology, "ago-ticket-typology"));
-      const select = document.createElement("select");
-      select.id = "ago-ticket-typology";
-      for (const [value, text] of [
-        ["", labels.selectTypology],
-        ["Question", labels.question],
-        ["Task", labels.task],
-        ["Incident", labels.incident],
-      ]) {
-        const option = document.createElement("option");
-        option.value = value;
-        option.textContent = text;
-        select.appendChild(option);
-      }
-      select.value = state.ticket.typology;
-      applyControlState(select, !!state.errors.typology, disabled);
-      select.addEventListener("change", () => {
-        state.ticket.typology = select.value;
-        pruneCustomFields(form, state.customFields, state.ticket.typology);
-        onTicketInput();
-        render();
-      });
-      group.appendChild(select);
-      if (state.errors.typology) group.appendChild(errorEl(state.errors.typology));
-      root.appendChild(group);
-    }
+    const branch = div({ display: "contents" });
+    root.appendChild(branch);
+    function renderBranch() {
+      branch.replaceChildren();
+      const showTypology = (form.showSubject && !!state.ticket.subject) || !form.showSubject;
+      const showPriority = showTypology && (!!state.ticket.typology || !form.showTypology);
+      const hasPriority = form.showPriority && priorityAllowed(form, state.ticket.typology);
+      const showFields = showPriority && (!!state.ticket.priority || !hasPriority);
 
-    if (showPriority && hasPriority) {
-      const group = fieldGroup();
-      group.dataset.agoErrorFor = "priority";
-      group.appendChild(labelEl(labels.priority, "ago-ticket-priority"));
-      const select = document.createElement("select");
-      select.id = "ago-ticket-priority";
-      for (const [value, text] of [
-        ["", labels.selectPriority],
-        ["Low", labels.low],
-        ["Normal", labels.normal],
-        ["High", labels.high],
-        ["Urgent", labels.urgent],
-      ]) {
-        const option = document.createElement("option");
-        option.value = value;
-        option.textContent = text;
-        select.appendChild(option);
+      if (showTypology && form.showTypology) {
+        const group = fieldGroup();
+        group.dataset.agoErrorFor = "typology";
+        group.appendChild(labelEl(labels.typology, "ago-ticket-typology"));
+        const select = document.createElement("select");
+        select.id = "ago-ticket-typology";
+        for (const [value, text] of [
+          ["", labels.selectTypology],
+          ["Question", labels.question],
+          ["Task", labels.task],
+          ["Incident", labels.incident],
+        ]) {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = text;
+          select.appendChild(option);
+        }
+        select.value = state.ticket.typology;
+        applyControlState(select, !!state.errors.typology, disabled);
+        select.addEventListener("change", () => {
+          state.ticket.typology = select.value;
+          pruneCustomFields(form, state.customFields, state.ticket.typology);
+          onTicketInput();
+          render();
+        });
+        group.appendChild(select);
+        if (state.errors.typology) group.appendChild(errorEl(state.errors.typology));
+        branch.appendChild(group);
       }
-      select.value = state.ticket.priority;
-      applyControlState(select, !!state.errors.priority, disabled);
-      select.addEventListener("change", () => {
-        state.ticket.priority = select.value;
-        onTicketInput();
-        render();
-      });
-      group.appendChild(select);
-      if (state.errors.priority) group.appendChild(errorEl(state.errors.priority));
-      root.appendChild(group);
-    }
 
-    if (showFields) {
-      const visible = new Set(visibleCustomFields(form, state.customFields, state.ticket.typology));
-      for (const field of [...form.fields].sort((a, b) => a.position - b.position)) {
-        // A submit attempt reveals every missing required question so it can be corrected.
-        if (!visible.has(field) && !state.errors[fieldKey(field)]) continue;
-        const el = buildCustomField(field);
-        el.dataset.agoErrorFor = fieldKey(field);
-        root.appendChild(el);
+      if (showPriority && hasPriority) {
+        const group = fieldGroup();
+        group.dataset.agoErrorFor = "priority";
+        group.appendChild(labelEl(labels.priority, "ago-ticket-priority"));
+        const select = document.createElement("select");
+        select.id = "ago-ticket-priority";
+        for (const [value, text] of [
+          ["", labels.selectPriority],
+          ["Low", labels.low],
+          ["Normal", labels.normal],
+          ["High", labels.high],
+          ["Urgent", labels.urgent],
+        ]) {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = text;
+          select.appendChild(option);
+        }
+        select.value = state.ticket.priority;
+        applyControlState(select, !!state.errors.priority, disabled);
+        select.addEventListener("change", () => {
+          state.ticket.priority = select.value;
+          onTicketInput();
+          render();
+        });
+        group.appendChild(select);
+        if (state.errors.priority) group.appendChild(errorEl(state.errors.priority));
+        branch.appendChild(group);
+      }
+
+      if (showFields) {
+        const fields = div({ display: "contents" });
+        branch.appendChild(fields);
+        function refresh(editing?: HTMLElement) {
+          const next: HTMLElement[] = [];
+          const visible = new Set(visibleCustomFields(form, state.customFields, state.ticket.typology));
+          for (const field of [...form.fields].sort((a, b) => a.position - b.position)) {
+            // A submit attempt reveals every missing required question so it can be corrected.
+            if (!visible.has(field) && !state.errors[fieldKey(field)]) continue;
+            const el = editing?.dataset.agoErrorFor === fieldKey(field) ? editing : buildCustomField(field, refresh);
+            el.dataset.agoErrorFor = fieldKey(field);
+            next.push(el);
+          }
+          // Keep the focused input in place. Replacing controls on blur loses the next click.
+          for (const child of Array.from(fields.children)) if (child !== editing) child.remove();
+          for (let i = 0; i < next.length; i++) {
+            if (next[i] !== editing) fields.insertBefore(next[i], fields.children[i] ?? null);
+          }
+        }
+        refresh();
       }
     }
+    renderBranch();
 
     // Detailed context, attachments, submit.
     const bodyGroup = fieldGroup();
@@ -788,7 +854,7 @@ export function createTicketFormView(opts: TicketFormViewOptions): TicketFormVie
     bodyGroup.append(textarea, counter);
     paintCounter();
     if (state.errors.body) bodyGroup.appendChild(errorEl(state.errors.body));
-    root.appendChild(bodyGroup);
+    if (form.showBody) root.appendChild(bodyGroup);
 
     if (allowFiles) {
       const group = fieldGroup();

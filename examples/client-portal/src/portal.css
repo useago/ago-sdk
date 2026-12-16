@@ -1,0 +1,1264 @@
+#ago-portal {
+  --ago-ink: #061c36;
+  --ago-navy: #03182f;
+  --ago-pale: #f7f9ff;
+  --ago-muted: #637289;
+  --ago-line: #e2e8f1;
+  --ago-tint: #e9f1ff;
+  --ago-focus: #236bc2;
+  --ago-bar: 56px;
+  --ago-gutter: clamp(16px, 4vw, 48px);
+  --ago-width: 720px;
+  font:
+    400 14px/1.5 "IBM Plex Sans Variable",
+    system-ui,
+    sans-serif;
+  color: var(--ago-ink);
+  background: var(--ago-pale);
+  overflow-wrap: anywhere;
+
+  & *,
+  & *::after,
+  & *::before {
+    box-sizing: border-box;
+  }
+  & h1,
+  & h2,
+  & h3,
+  & p {
+    margin: 0;
+  }
+  & h1 {
+    font-size: clamp(25px, 2.4vw, 32px);
+    font-weight: 550;
+    letter-spacing: -0.032em;
+    line-height: 1.2;
+    white-space: pre-line;
+  }
+  & h2 {
+    font-size: 20px;
+    letter-spacing: -0.02em;
+    font-weight: 600;
+  }
+  & h3 {
+    font-size: 15px;
+    font-weight: 550;
+  }
+  & svg {
+    flex-shrink: 0;
+    display: block;
+  }
+  & button,
+  & input,
+  & select,
+  & textarea {
+    font: inherit;
+    color: inherit;
+  }
+  & a {
+    color: inherit;
+    text-decoration: none;
+  }
+  & button {
+    cursor: pointer;
+    background: none;
+    padding: 0;
+    border: 0;
+    text-align: inherit;
+  }
+  & button:disabled {
+    cursor: default;
+  }
+  & :focus-visible {
+    outline: 2px solid var(--ago-focus);
+    outline-offset: 2px;
+  }
+  & input:not([type="file"]),
+  & select,
+  & textarea {
+    border: 1px solid var(--ago-line);
+    background: #fff;
+    border-radius: 10px;
+    width: 100%;
+    padding: 10px 12px;
+    min-width: 0;
+  }
+  & [role="alert"] {
+    color: #a93530;
+    background: #fff0ee;
+    border-radius: 10px;
+    padding: 12px;
+    margin: 10px auto;
+    max-width: 100%;
+  }
+  & .primary,
+  & .icon,
+  & .agent,
+  & .link,
+  & .chip,
+  & .send,
+  & .choice,
+  & .tree,
+  & .crumb {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+  & .primary {
+    background: var(--ago-navy);
+    color: #fff;
+    font-weight: 500;
+    min-height: 41px;
+    border-radius: 10px;
+    padding: 8px 14px;
+  }
+  & .primary:not(:disabled):hover,
+  & .send:not(:disabled):hover {
+    background: #143c68;
+  }
+  & .icon {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    border-radius: 9px;
+  }
+  & .icon svg {
+    width: 19px;
+    height: 19px;
+    stroke-width: 1.8;
+  }
+  & .link,
+  & .crumb {
+    color: var(--ago-focus);
+    font-weight: 500;
+    min-height: 36px;
+  }
+  & .dialog-body > .row:first-child {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+  & .dialog-body > .row:first-child h2 {
+    flex: 1;
+  }
+  & .crumb {
+    max-width: 100%;
+    font-size: 14px;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  & .crumb a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & .reader .prose a,
+  & .crumb a:hover {
+    color: var(--ago-focus);
+    text-decoration: underline;
+  }
+  & .reader :is(h1, h2, h3, h4, h5, h6) {
+    scroll-margin-top: 20px;
+  }
+  & .api-reference {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  & .api-reference section {
+    background: white;
+    padding: clamp(14px, 3vw, 26px);
+    border-radius: 16px;
+    border: 1px solid var(--ago-line);
+  }
+  & .api-reference :is(h2, h3) {
+    margin: 20px 0 8px;
+  }
+  & .api-reference summary {
+    cursor: pointer;
+    color: var(--ago-focus);
+  }
+  & .api-field {
+    border-left: 2px solid var(--ago-line);
+    padding-left: 12px;
+    margin: 12px 0;
+  }
+  & .api-reference small {
+    color: var(--ago-muted);
+  }
+  & .endpoint b,
+  & .api-reference code {
+    border-radius: 5px;
+    padding: 3px 6px;
+    font-size: 14px;
+    background: var(--ago-pale);
+  }
+  & .endpoint b {
+    color: #126242;
+    background: #def6eb;
+  }
+  & .api-reference .endpoint {
+    line-height: 1.8;
+  }
+  & .closed {
+    text-align: center;
+  }
+  & .closed p {
+    margin-bottom: 12px;
+  }
+  & .feedback-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    cursor: pointer;
+  }
+  & .feedback-option input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    accent-color: var(--ago-navy);
+  }
+  & .guided {
+    background: white;
+    padding: 12px 18px;
+    border: 1px solid var(--ago-line);
+    border-radius: 18px;
+    display: grid;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  & .guided form {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  & .guided button[aria-pressed="true"] {
+    background: var(--ago-tint);
+    border-color: var(--ago-focus);
+  }
+  & .guided button:disabled {
+    opacity: 0.45;
+  }
+  & .thread .composer-wrap:has(.guided) {
+    max-height: 62%;
+  }
+  & .ticket-host {
+    min-width: 0;
+    --ago-send-button-background: var(--ago-navy);
+  }
+  & .ticket-host .ago-ticket-form__intro {
+    display: none;
+  }
+  & .ticket-host :is(input, select, textarea) {
+    max-width: 100%;
+    min-width: 0;
+  }
+  & .ticket-host button {
+    text-align: center;
+  }
+
+  & .retry-agents {
+    margin: 18px 0;
+  }
+  & .retry-agents h3 {
+    margin-bottom: 8px;
+    color: var(--ago-muted);
+    font-weight: 450;
+    font-size: 14px;
+  }
+  & .retry-agents .chip svg {
+    width: 16px;
+    height: 16px;
+  }
+  & .retry-agents .chip:hover {
+    background: var(--ago-tint);
+  }
+  & .link:hover {
+    text-decoration: underline;
+  }
+  & .muted,
+  & .fineprint {
+    color: var(--ago-muted);
+    text-align: center;
+  }
+  & .mobile {
+    display: none;
+  }
+  & .row,
+  & .tools,
+  & header,
+  & .account,
+  & .actions,
+  & nav,
+  & .new-chat,
+  & .searchbox {
+    display: flex;
+    align-items: center;
+  }
+  & .row {
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  & .shell {
+    height: 100dvh;
+    display: grid;
+    grid-template-rows: var(--ago-bar) minmax(0, 1fr);
+    grid-template-columns: 296px minmax(0, 1fr);
+    overflow: hidden;
+  }
+  & header {
+    grid-column: 1/-1;
+    background: var(--ago-navy);
+    color: white;
+    gap: 16px;
+    padding: 0 22px 0 16px;
+  }
+  & header .icon:not(:disabled):hover,
+  & .account:hover {
+    background: #ffffff24;
+  }
+  & .brand img {
+    display: block;
+    width: 84px;
+  }
+  & .account {
+    margin-left: auto;
+    background: #ffffff13;
+    border: 1px solid #ffffff19;
+    border-radius: 9px;
+    min-width: 0;
+    gap: 10px;
+    padding: 4px 8px 4px 12px;
+    font-size: 13px;
+    font-weight: 450;
+  }
+  & .account span,
+  & .history section > a,
+  & .agent span,
+  & .thread-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .account b,
+  & .account img {
+    height: 26px;
+    width: 26px;
+    flex: none;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #d9ecff;
+    color: #203e66;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  & aside {
+    background: white;
+    border-right: 1px solid var(--ago-line);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 20px 16px 0;
+    min-height: 0;
+    min-width: 0;
+  }
+  & nav {
+    gap: 4px;
+    background: #f3f5f9;
+    border-radius: 11px;
+    padding: 4px;
+    flex: none;
+  }
+  & nav a {
+    flex: auto;
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    justify-content: center;
+    color: #5a677c;
+    font-weight: 500;
+    min-height: 34px;
+    border-radius: 8px;
+  }
+  & nav a svg {
+    width: 16px;
+    height: 16px;
+  }
+  & nav a[aria-current] {
+    background: white;
+    box-shadow: 0 1px 5px #13274b1a;
+    color: var(--ago-navy);
+  }
+  & .new-chat {
+    gap: 8px;
+  }
+  & .new-chat a {
+    flex: 1;
+  }
+  & .search {
+    width: 41px;
+    height: 41px;
+    border: 1px solid var(--ago-line);
+  }
+  & .history {
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    margin: 0 -8px;
+    padding: 0 8px 20px;
+  }
+  & .history section {
+    display: grid;
+    gap: 2px;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 4px 0 19px;
+  }
+  & .history h3 {
+    font-weight: 550;
+    font-size: 12px;
+    color: var(--ago-muted);
+    margin: 0 10px 5px;
+  }
+  & .history section > a,
+  & .tree {
+    padding: 9px 10px;
+    color: #24374f;
+    line-height: 20px;
+    border-radius: 9px;
+    font-size: 14px;
+  }
+  & .history section > a:hover,
+  & .tree:hover,
+  & .icon:not(:disabled):hover,
+  & .choice:hover,
+  & .agent:hover,
+  & .chip:hover {
+    background: #edf3fb;
+  }
+  & .history [aria-current],
+  & .choice[aria-pressed="true"],
+  & .icon[aria-pressed="true"] {
+    background: var(--ago-tint);
+    color: #164d92;
+    font-weight: 500;
+  }
+  & .tree {
+    justify-content: flex-start;
+    width: 100%;
+    align-items: flex-start;
+    gap: 9px;
+  }
+  & .tree svg {
+    width: 17px;
+    height: 17px;
+    margin-top: 2px;
+  }
+  & .nodes {
+    padding-left: 12px;
+    border-left: 1px solid var(--ago-line);
+    margin-left: 10px;
+  }
+  & main {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  & .center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-height: 70dvh;
+    padding: 24px;
+  }
+  & .start,
+  & .thread {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  & .start {
+    padding: 44px var(--ago-gutter) 8vh;
+  }
+  & .welcome {
+    margin-top: auto;
+    width: 100%;
+    max-width: var(--ago-width);
+    text-align: center;
+  }
+  & .welcome > :last-child:not(.cards) {
+    margin-bottom: 24px;
+  }
+  & .sparkle {
+    width: 38px;
+    display: block;
+    margin: 0 auto 22px;
+  }
+  & .subtitle {
+    color: #596a82;
+    font-size: 16px;
+    margin: 13px auto 0;
+  }
+  & .cards {
+    margin: 36px auto 24px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  & .card {
+    min-height: 72px;
+    border: 1px solid #dfe5ef;
+    text-align: left;
+    border-radius: 15px;
+    background: white;
+    box-shadow: 0 2px 4px #0e2f5406;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 15px 16px;
+    transition:
+      box-shadow 0.16s,
+      border-color 0.16s,
+      transform 0.16s;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.4;
+  }
+  & .card:hover:not(:disabled) {
+    box-shadow: 0 5px 16px #163c7020;
+    border-color: #acc8ee;
+    transform: translateY(-2px);
+  }
+  & .welcome .card span {
+    text-wrap: pretty;
+  }
+  & .card > svg {
+    margin-left: auto;
+    color: #77859b;
+  }
+  & .card i {
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    width: 38px;
+    height: 38px;
+    flex: none;
+    background: #e8f2ff;
+    color: #2268bb;
+  }
+  & .card:nth-child(4n + 2) i {
+    background: #eeeaff;
+    color: #7154c6;
+  }
+  & .card:nth-child(4n + 3) i {
+    background: #e2f5ee;
+    color: #138563;
+  }
+  & .card:nth-child(4n + 4) i {
+    background: #fff0df;
+    color: #bc6415;
+  }
+  & .card small {
+    display: block;
+    margin-top: 5px;
+    color: var(--ago-muted);
+    font-weight: 400;
+    font-size: 13px;
+  }
+  & .column {
+    width: 100%;
+    max-width: var(--ago-width);
+    margin-inline: auto;
+  }
+  & .start .composer-wrap {
+    margin-bottom: auto;
+  }
+  & .composer {
+    width: 100%;
+    padding: 18px 16px 14px;
+    background: white;
+    border-radius: 24px;
+    border: 1px solid #c9d9f0;
+    box-shadow:
+      0 0 0 2px #e6effc,
+      0 6px 22px #1646770a;
+    text-align: left;
+  }
+  & .composer:focus-within {
+    border-color: #85afe5;
+    box-shadow:
+      0 0 0 3px #deebff,
+      0 8px 28px #1646770f;
+  }
+  & .composer textarea {
+    display: block;
+    border: 0;
+    outline: none;
+    border-radius: 0;
+    resize: none;
+    padding: 0 5px;
+    font-size: 16px;
+    min-height: 41px;
+    line-height: 24px;
+  }
+  & .composer textarea::placeholder {
+    color: #79869a;
+  }
+  & .tools {
+    gap: 8px;
+    margin-top: 9px;
+  }
+  & .attach {
+    color: #354b65;
+  }
+  & .agent {
+    min-width: 0;
+    max-width: 65%;
+    border-radius: 18px;
+    background: #f2f5fa;
+    padding: 7px 12px;
+    min-height: 35px;
+    font-weight: 500;
+    font-size: 13px;
+  }
+  & .agent svg:first-child {
+    width: 16px;
+    height: 16px;
+  }
+  & .spacer {
+    flex: 1;
+  }
+  & .send {
+    background: var(--ago-navy);
+    color: white;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 50%;
+  }
+  & .send:disabled {
+    background: #30465f;
+  }
+  & .fineprint {
+    font-size: 12px;
+    display: block;
+    margin-top: 14px;
+  }
+  & .composer-wrap > p {
+    margin: 0 0 10px;
+    text-align: center;
+  }
+  & .thread {
+    overflow: hidden;
+  }
+  & .thread-title {
+    width: 100%;
+    padding: 16px var(--ago-gutter);
+    border-bottom: 1px solid var(--ago-line);
+    font-weight: 550;
+    text-align: center;
+    flex: none;
+  }
+  & .messages,
+  & .reader {
+    width: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 32px var(--ago-gutter);
+    flex: 1;
+  }
+  & .messages {
+    font-size: 16px;
+  }
+  & .thread .composer-wrap {
+    max-width: calc(var(--ago-width) + 2 * var(--ago-gutter));
+    padding: 10px var(--ago-gutter) 15px;
+    max-height: 48%;
+    overflow: auto;
+    flex: none;
+  }
+  & .user-turn {
+    text-align: right;
+    margin-bottom: 28px;
+  }
+  & .bubble {
+    white-space: pre-wrap;
+    padding: 12px 18px;
+    display: inline-block;
+    text-align: left;
+    border-radius: 20px 20px 5px 20px;
+    background: #e2edff;
+    max-width: 85%;
+  }
+  & .answer {
+    margin: 0 0 24px;
+  }
+  & .answer h3 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 10px;
+  }
+  & .prose {
+    overflow-x: auto;
+    line-height: 1.65;
+  }
+  & .actions {
+    gap: 1px;
+    margin-top: 5px;
+    color: var(--ago-muted);
+  }
+  & .actions svg {
+    width: 16px;
+    height: 16px;
+  }
+  & .sources {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  & .chip,
+  & .sources a {
+    background: white;
+    display: inline-flex;
+    gap: 7px;
+    align-items: center;
+    min-height: 36px;
+    padding: 6px 11px;
+    border: 1px solid var(--ago-line);
+    border-radius: 10px;
+    margin: 4px 5px 4px 0;
+    max-width: 100%;
+    font-size: 14px;
+  }
+  & .sources a:hover {
+    text-decoration: underline;
+  }
+  & .resolution .link {
+    margin-top: 10px;
+  }
+  & .notice {
+    max-width: var(--ago-width);
+    padding: 10px 16px;
+    align-self: stretch;
+    margin: 8px auto;
+    border-radius: 9px;
+  }
+  & .reader {
+    height: 100%;
+  }
+  & .reader article,
+  & .knowledge {
+    width: 100%;
+    max-width: var(--ago-width);
+    margin: 3vh auto;
+  }
+  & .reader article {
+    font-size: 16px;
+  }
+  & .reader article h1 {
+    margin: 22px 0 26px;
+  }
+  & .reader article .link {
+    margin-top: 26px;
+  }
+  & .knowledge {
+    text-align: center;
+    margin-top: 10vh;
+  }
+  & .knowledge > svg {
+    margin: 0 auto 18px;
+  }
+  & .knowledge .card {
+    min-height: 112px;
+  }
+  & .searchbox {
+    background: #fff;
+    border: 1px solid var(--ago-line);
+    border-radius: 14px;
+    margin: 30px auto 0;
+    padding: 4px 15px;
+    text-align: left;
+    color: var(--ago-muted);
+    max-width: 530px;
+  }
+  & .searchbox:focus-within {
+    border-color: var(--ago-focus);
+  }
+  & .searchbox input[type="search"] {
+    border: 0;
+    outline: none;
+    font-size: 16px;
+  }
+  & dialog {
+    color: var(--ago-ink);
+    background: white;
+    border: 0;
+    border-radius: 20px;
+    box-shadow: 0 12px 80px #03182f30;
+    padding: 0;
+    width: min(440px, calc(100% - 32px));
+    max-height: calc(100dvh - 40px);
+    overflow: auto;
+  }
+  & dialog::backdrop,
+  & .scrim {
+    background: #03182f55;
+  }
+  & .dialog-body {
+    display: grid;
+    gap: 14px;
+    padding: 22px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  & .choice {
+    justify-content: flex-start;
+    gap: 14px;
+    width: 100%;
+    padding: 11px 14px;
+    border: 1px solid var(--ago-line);
+    border-radius: 10px;
+  }
+  & .choice svg:nth-child(2) {
+    margin-left: auto;
+  }
+  & video {
+    width: 100%;
+  }
+
+  @media (min-width: 901px) {
+    & .folded {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .folded aside {
+      display: none;
+    }
+  }
+  @media (max-width: 900px) {
+    & .shell {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .mobile {
+      display: inline-flex;
+    }
+    & .desktop,
+    & aside {
+      display: none;
+    }
+    & .open aside {
+      display: flex;
+      position: fixed;
+      z-index: 3;
+      inset: var(--ago-bar) auto 0 0;
+      width: min(340px, 100%);
+      gap: 16px;
+    }
+    & .scrim {
+      position: fixed;
+      z-index: 2;
+      inset: var(--ago-bar) 0 0;
+      width: 100%;
+    }
+    & nav a {
+      font-size: 13px;
+    }
+    & .icon {
+      min-width: 40px;
+      min-height: 40px;
+    }
+    & .history section > a,
+    & .tree {
+      min-height: 42px;
+    }
+  }
+  @media (max-width: 660px) {
+    & header {
+      padding: 0 12px;
+      gap: 10px;
+    }
+    & .account {
+      padding: 4px 7px;
+      gap: 6px;
+    }
+    & .account span {
+      display: none;
+    }
+    & .brand img {
+      width: 74px;
+    }
+    & .start {
+      padding: 32px var(--ago-gutter);
+    }
+    & .sparkle {
+      width: 32px;
+      margin-bottom: 16px;
+    }
+    & .subtitle {
+      font-size: 14px;
+      max-width: 320px;
+    }
+    & .cards {
+      grid-template-columns: minmax(0, 1fr);
+      margin: 24px 0 19px;
+      gap: 9px;
+    }
+    & .card {
+      min-height: 54px;
+      font-size: 14px;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 13px;
+    }
+    & .card i {
+      width: 32px;
+      height: 32px;
+    }
+    & .card i svg {
+      width: 17px;
+      height: 17px;
+    }
+    & .tools {
+      gap: 3px;
+      margin-top: 5px;
+    }
+    & .agent {
+      padding: 6px 9px;
+      gap: 5px;
+    }
+    & .composer {
+      border-radius: 20px;
+      padding: 14px 10px 10px;
+    }
+    & .composer textarea {
+      min-height: 34px;
+    }
+    & .fineprint {
+      margin-top: 11px;
+      font-size: 11px;
+    }
+    & .messages {
+      font-size: 15px;
+      padding-block: 20px;
+    }
+    & .retry-agents {
+      margin: 8px 0 0;
+    }
+    & .retry-agents .chip {
+      font-size: 13px;
+      padding: 5px 8px;
+      gap: 5px;
+    }
+    & .retry-agents h3 {
+      margin-bottom: 4px;
+    }
+    & .user-turn {
+      margin-bottom: 18px;
+    }
+    & .answer {
+      margin-bottom: 12px;
+    }
+    & .knowledge {
+      margin-top: 12px;
+    }
+    & .knowledge .card {
+      min-height: 80px;
+    }
+    & .dialog-body {
+      padding: 16px;
+    }
+  }
+  @media (max-width: 360px) {
+    & .dialog-body h2 {
+      font-size: 17px;
+    }
+    & .start {
+      padding: 16px 12px;
+    }
+    & .welcome h1 {
+      font-size: 22px;
+      text-wrap: balance;
+    }
+    & .subtitle {
+      font-size: 13px;
+      margin: 8px auto 0;
+    }
+    & .sparkle {
+      width: 26px;
+      margin-bottom: 12px;
+    }
+    & .cards {
+      margin: 16px 0 14px;
+      gap: 7px;
+    }
+    & .card {
+      padding: 9px;
+      min-height: 50px;
+      gap: 8px;
+      font-size: 13px;
+    }
+    & .card i {
+      width: 28px;
+      height: 28px;
+    }
+    & .agent {
+      max-width: 60%;
+    }
+    & .fineprint {
+      font-size: 10px;
+    }
+  }
+  @media (max-height: 500px) {
+    & .thread .fineprint {
+      display: none;
+    }
+    & .thread-title {
+      padding-block: 7px;
+    }
+    & .thread .composer {
+      padding-block: 6px;
+    }
+    & .thread .composer textarea {
+      min-height: 24px;
+    }
+    & .thread .composer-wrap {
+      padding-block: 6px;
+    }
+    & .start {
+      padding-block: 20px;
+    }
+    & .messages {
+      padding-block: 14px;
+    }
+  }
+}
+
+#ago-portal {
+  & #ago-share {
+    margin-left: auto;
+  }
+  & #ago-share:empty {
+    display: none;
+  }
+  & #ago-share:not(:empty) + .account {
+    margin-left: 0;
+  }
+  & .share-header button {
+    position: relative;
+  }
+  & .share-header i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    position: absolute;
+    top: 3px;
+    right: 4px;
+    background: #67d8c0;
+  }
+  & .brand img {
+    object-fit: contain;
+    max-height: 36px;
+  }
+  & .video {
+    display: block;
+    aspect-ratio: 16/9;
+    width: 100%;
+    border: 0;
+    border-radius: 12px;
+  }
+  & .thumb {
+    width: 36px;
+    height: 36px;
+    object-fit: cover;
+    border-radius: 6px;
+  }
+  & .preview {
+    max-width: min(160px, 35vw);
+    max-height: 120px;
+    border-radius: 6px;
+    object-fit: contain;
+  }
+  & .timeline {
+    text-align: center;
+    display: flex;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 500;
+    gap: 14px;
+    color: var(--ago-muted);
+    margin: 18px 0;
+  }
+  & .timeline::before,
+  & .timeline::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    background: var(--ago-line);
+  }
+  & .mentions {
+    max-height: 120px;
+    overflow: auto;
+    border-bottom: 1px solid var(--ago-line);
+  }
+  & .notice a {
+    text-decoration: underline;
+  }
+  & .thread > .notice {
+    flex: none;
+    max-height: 20%;
+    overflow: auto;
+  }
+  & .actions {
+    flex-wrap: wrap;
+  }
+  & .activity {
+    margin: 10px 0;
+    font-size: 14px;
+    color: var(--ago-muted);
+  }
+  & summary {
+    cursor: pointer;
+  }
+  & .snippet,
+  & .tool-card {
+    border: 1px solid var(--ago-line);
+    border-radius: 12px;
+    background: white;
+    margin: 10px 0;
+    padding: 12px 16px;
+    color: var(--ago-ink);
+    font-size: 14px;
+  }
+  & .snippet {
+    padding: 4px 14px 12px;
+  }
+  & .snippet pre {
+    overflow: auto;
+    margin: 0;
+    padding: 12px;
+    border-radius: 8px;
+    background: var(--ago-pale);
+  }
+  & .diagram {
+    display: block;
+    margin: auto;
+    max-width: 100%;
+  }
+  & .tool-card strong {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 550;
+    margin-bottom: 4px;
+  }
+  & .tool-card.failed strong {
+    color: #aa382a;
+  }
+  & .tool-card.success strong {
+    color: #16745f;
+  }
+  & .tool-card progress {
+    flex: 1;
+    min-width: 0;
+    accent-color: var(--ago-focus);
+  }
+  & .chart {
+    margin: 8px 0;
+  }
+  & .chart div {
+    display: grid;
+    align-items: center;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) 48% minmax(0, auto);
+  }
+  & .chart meter {
+    width: 100%;
+  }
+  & .print-question {
+    display: none;
+  }
+  & .center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+  & .dialog-body label select {
+    margin-top: 5px;
+  }
+  & .answer small {
+    font-weight: 400;
+    color: var(--ago-muted);
+  }
+  @media (max-height: 500px) {
+    & .thread:has(.notice) {
+      overflow: auto;
+    }
+    & .thread:has(.notice) .messages {
+      flex: 1 0 42%;
+    }
+  }
+}
+
+@media print {
+  #ago-portal {
+    &,
+    & .shell,
+    & main,
+    & .thread,
+    & .messages,
+    & .column,
+    & .answer.printing,
+    & .prose {
+      display: block !important;
+      width: 100% !important;
+      max-width: none !important;
+      height: auto !important;
+      overflow: visible !important;
+      background: white !important;
+      padding: 0 !important;
+    }
+    & header,
+    & aside,
+    & .thread > :not(.messages),
+    & .messages > .column > :not(.printing),
+    & .actions,
+    & button,
+    & .activity {
+      display: none !important;
+    }
+    & .answer.printing {
+      display: flex !important;
+      flex-direction: column;
+    }
+    & .print-question::before {
+      content: attr(data-ago-question);
+    }
+    & .print-question {
+      display: block;
+      order: -1;
+      font-size: 20pt;
+      font-weight: 600;
+      margin-bottom: 16pt;
+    }
+    & .sources a:after {
+      content: " (" attr(data-print-url) ")";
+      font-size: 10pt;
+    }
+    & pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  }
+}

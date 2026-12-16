@@ -117,7 +117,7 @@ describe("getConfig", () => {
       id: "form", priority_typologies: ["Incident"], success_message_text: "Done",
       success_message_url_label: "Open ticket", fields: [{
         id: "question", active: false, always_visible: true, regexp_for_validation: "^[0-9]+$",
-        conditional_field_id: "parent", conditional_field_value: "one, two", conditional_field_values: ["one", "two"],
+        conditional_typologies: ["Incident"], conditional_field_id: "parent", conditional_field_value: "one, two", conditional_field_values: ["one", "two"],
         options: [{ id: "choice", position: 4, group: "Group", no_display: true,
           conditional_field_id: "parent", conditional_field_values: ["two"] }],
       }],
@@ -126,7 +126,7 @@ describe("getConfig", () => {
     const form = (await client.getConfig()).permissions[0].ticketForm!;
     expect(form).toMatchObject({ priorityTypologies: ["Incident"], successMessageText: "Done", successMessageUrlLabel: "Open ticket" });
     expect(form.fields[0]).toMatchObject({ active: false, alwaysVisible: true, regexpForValidation: "^[0-9]+$",
-      conditionalFieldId: "parent", conditionalFieldValue: "one, two", conditionalFieldValues: ["one", "two"],
+      conditionalTypologies: ["Incident"], conditionalFieldId: "parent", conditionalFieldValue: "one, two", conditionalFieldValues: ["one", "two"],
       options: [{ id: "choice", position: 4, group: "Group", noDisplay: true,
         conditionalFieldId: "parent", conditionalFieldValues: ["two"] }],
     });

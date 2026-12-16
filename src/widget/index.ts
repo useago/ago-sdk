@@ -6,6 +6,10 @@ enableBrowserRemoteAssist();
 
 export type { AgoWidgetColors, AgoWidgetConfig } from "./types";
 
+export { mountTicketForm } from "./mountTicketForm";
+export type { MountTicketFormOptions } from "./mountTicketForm";
+export { isTicketingCall } from "./renderToolCall";
+
 // Framework-agnostic (pure TS/JS) chat widget — the vanilla equivalent of the
 // React `<ChatWidget>`, with form creator + clickable suggested replies.
 export { mountChatWidget } from "./createChatWidget";

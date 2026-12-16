@@ -38,6 +38,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm run test:e2e
+      - run: npm ci --prefix examples/client-portal
+      - run: npm test --prefix examples/client-portal
 
   # Verifies the `engines` runtime floor (>=20.19) against the PACKED ARTIFACT:
   # build on 24, install the tarball on Node 20, import (ESM), require (CJS) and

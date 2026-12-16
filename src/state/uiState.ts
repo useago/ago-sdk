@@ -70,8 +70,7 @@ function defaultStorage(): StorageLike | undefined {
 /**
  * The messages worth drawing again on the next page: the last
  * {@link MAX_TRANSCRIPT_MESSAGES}, without hidden ones, the typed-out greeting,
- * or attachment URLs (presigned URLs are credentials; the server copy brings
- * fresh ones).
+ * owner-only feedback or signed URLs in attachments and tool results.
  */
 export function sanitizeTranscript(messages: AgoMessage[]): AgoMessage[] {
   return messages
@@ -80,8 +79,11 @@ export function sanitizeTranscript(messages: AgoMessage[]): AgoMessage[] {
     .filter((m) => !m.hidden && m.id && !m.id.startsWith("ago-intro-"))
     .slice(-MAX_TRANSCRIPT_MESSAGES)
     .map((m) => {
-      const { attachments, functionCalls: _functionCalls, ...rest } = m;
+      const { attachments, functionCalls: _functionCalls, feedback: _feedback, toolCalls, ...rest } = m;
       const kept: AgoMessage = { ...rest };
+      if (toolCalls) {
+        kept.toolCalls = toolCalls.map(({ result: _result, ...call }) => call);
+      }
       if (attachments?.length) {
         kept.attachments = attachments.map(({ url: _url, ...a }) => a);
       }

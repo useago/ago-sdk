@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActivityInput } from "../src/activity/ActivityLedger";
 import { AgoApiError } from "../src/client/errors";
 import type { CapturedError } from "../src/errors/ErrorWatcher";
@@ -178,6 +178,7 @@ function setup(
     answerCall: options.answerCall ?? voice.answerCall,
   };
   const controller = new RemoteAssistController(deps, options.config ?? { ui: false, screenshot: true });
+  onTestFinished(() => controller.destroy());
   const results = () =>
     requests
       .filter((r) => r.path.endsWith("/result"))

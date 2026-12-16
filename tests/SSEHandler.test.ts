@@ -303,14 +303,29 @@ describe("SSEHandler", () => {
       expect(result.sources).toHaveLength(2);
       expect(result.sources![0]).toEqual({
         id: "src-1",
+        documentId: "src-1",
+        isExternal: true,
         title: "Doc 1",
         url: "https://example.com/1",
       });
       expect(result.sources![1]).toEqual({
         id: "src-2",
+        documentId: "src-2",
+        isExternal: false,
         title: "Doc 2",
         url: "https://internal.com/2",
       });
+    });
+
+    it("keeps actionable questions in the answer and drops invalid options", async () => {
+      const onAnswerComplete = vi.fn();
+      const handler = new SSEHandler({ onAnswerComplete });
+      const result = await handler.processStream(createMockSSEStream([
+        'data: {"message_id":"m1","thread":{"id":"t1"},"suggested_actions":{"questions":[null,{"question":"Skip","options":[]},{"question":"Plan?","options":["",1,"Pro"]}]}}\n\n',
+        'data: {"message_id":"m1","thread":{"id":"t1"},"status":"DONE"}\n\n',
+      ]));
+      expect(result.suggestedActions?.questions).toEqual([{ question: "Plan?", options: ["Pro"] }]);
+      expect(onAnswerComplete.mock.calls[0][0].suggestedActions).toEqual(result.suggestedActions);
     });
 
     it("should handle follow-up replies", async () => {

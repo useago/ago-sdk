@@ -36,3 +36,35 @@ it.each([undefined, "ticket_field_123"])("prefills a translated field using its 
   const state = createTicketFormState({ custom_fields: { order_number: "A-123" } }, ticketForm, "");
   expect(state.customFields).toEqual({ [externalId ?? "field-uuid"]: "A-123" });
 });
+
+it("does not create another ticket when the acknowledgement fails", async () => {
+  const { mountTicketForm } = await import("../src/widget/mountTicketForm");
+  const host = document.createElement("div");
+  const client = {
+    createTicket: vi.fn(async () => ({ id: "created" })),
+    submitToolCallForm: vi.fn(async () => { throw new Error("offline"); }),
+    getLanguage: () => "en",
+  };
+  const onSubmitted = vi.fn();
+  const dispose = mountTicketForm(host, {
+    client, conversationId: "conversation", email: "reader@example.org",
+    ticketForm: {
+      id: "support", mode: "form", showSubject: true, showBody: false,
+      showTypology: false, showPriority: false, fields: [],
+    },
+    call: {
+      id: "request", toolName: "ago_ticketing", status: "waiting_input", type: "form",
+      ticket: { subject: "My issue" },
+    },
+    onSubmitted,
+  });
+  const button = host.querySelector<HTMLButtonElement>(".ago-ticket-form__submit")!;
+  expect(host.querySelector("#ago-ticket-body")).toBeNull();
+  button.click();
+  await vi.waitFor(() => expect(onSubmitted).toHaveBeenCalledWith(expect.objectContaining({message:"offline"})));
+  button.click();
+  expect(client.createTicket).toHaveBeenCalledTimes(1);
+  expect(host.querySelector(".ago-ticket-form__submit")).toBeNull();
+  dispose();
+  expect(host.childElementCount).toBe(0);
+});

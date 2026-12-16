@@ -110,6 +110,22 @@ describe("sanitizeTranscript", () => {
     expect(JSON.stringify(kept)).not.toContain("sig=secret");
   });
 
+  it("omits private feedback and tool results from saved panels without mutating history", () => {
+    const current = message({
+      feedback: { reasons: ["technical_issue"], comment: "private comment" },
+      toolCalls: [{
+        id: "download", type: "file_download", status: "done", toolName: "report",
+        result: { download_url: "https://signed.example/report?sig=secret" },
+      }],
+    });
+    const [saved] = sanitizeTranscript([current]);
+    expect(saved.feedback).toBeUndefined();
+    expect(saved.toolCalls?.[0]).toMatchObject({ id: "download", status: "done" });
+    expect(saved.toolCalls?.[0]).not.toHaveProperty("result");
+    expect(current.feedback?.comment).toBe("private comment");
+    expect(current.toolCalls?.[0].result).toBeDefined();
+  });
+
   it("keeps optimistic bubbles of a turn that left before they got their ids", () => {
     const kept = sanitizeTranscript([
       message({ id: "temp-user-1", role: "user" }),
