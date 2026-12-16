@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-16
+
 ### Added
 
 - [Build a signed-in client portal](docs/general/client-portal.md) with `client.portal`. Load each customer's agents and documentation, share an excerpt and continue in a private conversation. Requires an AGO workspace with the portal API and verified customer identity.
