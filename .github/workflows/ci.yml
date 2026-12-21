@@ -39,6 +39,9 @@ jobs:
       - run: npm run build
       - run: npm run test:e2e
       - run: npm ci --prefix examples/client-portal
+      # The portal's lockfile can select a different Playwright browser revision.
+      - run: npx playwright install chromium
+        working-directory: examples/client-portal
       - run: npm test --prefix examples/client-portal
 
   # Verifies the `engines` runtime floor (>=20.19) against the PACKED ARTIFACT:
