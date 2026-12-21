@@ -20,5 +20,10 @@
     "@vitejs/plugin-react": "^6.0.0",
     "typescript": "^5.3.3",
     "vite": "^8.4.4"
+  },
+  "overrides": {
+    "@microsoft/api-extractor": {
+      "semver@7": "^7.8.6"
+    }
   }
 }
