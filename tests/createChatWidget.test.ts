@@ -2062,6 +2062,28 @@ describe("mountChatWidget", () => {
       client.destroy();
     });
 
+    it("keeps the field typable while the agent answers, but does not send", () => {
+      const { client, root, widget } = mountAnswering();
+      const textarea = root.querySelector<HTMLTextAreaElement>("textarea")!;
+
+      // A focused field that gets disabled loses focus, which closes the
+      // on-screen keyboard after every message on a phone.
+      expect(textarea.disabled).toBe(false);
+      textarea.focus();
+      textarea.value = "next answer";
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+      expect(client.sendMessage).toHaveBeenCalledTimes(1);
+      expect(textarea.value).toBe("next answer");
+      expect(document.activeElement).toBe(textarea);
+
+      widget.destroy();
+      root.remove();
+      client.destroy();
+    });
+
     it("keeps the partial answer and releases the input when the turn is stopped", () => {
       const mock = createMockClient({
         overrides: {
