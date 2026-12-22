@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Widget on phones** (inline and side placements): the keyboard stays open after a message is sent, from the keyboard, the send button or a suggested reply. The field stays typable while the agent answers; only sending waits for the answer. The bubble placement keeps its behavior.
+- **Widget**: the jump-to-latest button scrolls smoothly instead of jumping (instant with reduced motion). A long way up, it skips most of the distance first so the animation stays short.
 
 ### Fixed
 

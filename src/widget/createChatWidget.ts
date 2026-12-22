@@ -640,17 +640,44 @@ export function mountChatWidget(
       pointerEvents: "none",
     });
   }
+  // Set while the jump button's smooth scroll runs: its scroll events are ours,
+  // not the reader's. Ends at the bottom, on the reader's touch or wheel, or
+  // after a second in case the bottom is never reached.
+  let jumping = false;
+  let jumpTimer: ReturnType<typeof setTimeout> | undefined;
+  function endJump(): void {
+    jumping = false;
+    clearTimeout(jumpTimer);
+  }
   function jumpToLatest(): void {
     stickToBottom = true;
-    withoutScrollTracking(() => {
-      messagesEl.scrollTop = messagesEl.scrollHeight;
-    });
+    if (typeof messagesEl.scrollTo !== "function" || reduceMotionMQ?.matches) {
+      withoutScrollTracking(() => {
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      });
+      syncJumpBtn();
+      return;
+    }
+    const view = messagesEl.clientHeight;
+    const end = messagesEl.scrollHeight - view;
+    // Far away: land one screen above the end so the animation stays short.
+    if (end - messagesEl.scrollTop > 2 * view) {
+      withoutScrollTracking(() => {
+        messagesEl.scrollTop = end - view;
+      });
+    }
+    jumping = true;
+    clearTimeout(jumpTimer);
+    jumpTimer = setTimeout(endJump, 1000);
     syncJumpBtn();
+    messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: "smooth" });
   }
   jumpBtn.addEventListener("click", jumpToLatest);
+  messagesEl.addEventListener("touchstart", endJump, { passive: true });
+  messagesEl.addEventListener("wheel", endJump, { passive: true });
 
   function syncJumpBtn(): void {
-    const hide = autoScrollEnabled ? stickToBottom : atBottom();
+    const hide = jumping || (autoScrollEnabled ? stickToBottom : atBottom());
     if (isBubble) {
       jumpBtn.style.opacity = hide ? "0" : "1";
       jumpBtn.style.pointerEvents = hide ? "none" : "auto";
@@ -683,6 +710,10 @@ export function mountChatWidget(
 
   messagesEl.addEventListener("scroll", () => {
     if (suppressScrollTracking > 0) return;
+    if (jumping) {
+      if (!atBottom()) return;
+      endJump();
+    }
     stickToBottom = atBottom();
     syncJumpBtn();
   });
