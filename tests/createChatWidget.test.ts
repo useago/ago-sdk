@@ -303,6 +303,39 @@ describe("mountChatWidget", () => {
     client.destroy();
   });
 
+  it("keeps focus in the field when a button is tapped while typing", async () => {
+    const client = new AgoClient({ baseUrl: "https://example.test" });
+    vi.spyOn(client, "sendMessage").mockImplementation(async () =>
+      makeAssistantMessage({ followUpReplies: ["Pricing"] }),
+    );
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const widget = mountChatWidget(root, { client });
+    await widget.sendMessage("hello");
+
+    const textarea = root.querySelector<HTMLTextAreaElement>("textarea")!;
+    const send = root.querySelector<HTMLButtonElement>(".ago-chat-input__send")!;
+    const reply = root.querySelector<HTMLButtonElement>(
+      ".ago-message__followup-btn",
+    )!;
+    const press = (el: HTMLElement): boolean =>
+      !el.dispatchEvent(
+        new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+      );
+
+    // Keyboard closed: the tap behaves normally (it must not open it either).
+    textarea.blur();
+    expect(press(reply)).toBe(false);
+    // Keyboard open: moving focus to the button would close it on a phone.
+    textarea.focus();
+    expect(press(send)).toBe(true);
+    expect(press(reply)).toBe(true);
+
+    widget.destroy();
+    root.remove();
+    client.destroy();
+  });
+
   it("hides a previous turn's suggested replies once the user sends again", async () => {
     const client = new AgoClient({ baseUrl: "https://example.test" });
     const sent: string[] = [];

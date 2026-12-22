@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Widget on phones** (inline and side placements): the keyboard stays open after a message is sent, from the keyboard, the send button or a suggested reply. The field stays typable while the agent answers; only sending waits for the answer. The bubble placement keeps its behavior.
+
 ### Fixed
 
 - **Widget on phones**: opening the keyboard in the full-screen chat no longer pushes the first messages off screen (mostly on iPhone). The full-screen chat now fits the visible part of the screen, and the bubble placement's full-screen panel shrinks above the keyboard instead of sitting under it.

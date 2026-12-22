@@ -740,6 +740,19 @@ export function mountChatWidget(
     container.append(...(header ? [header] : []), messagesWrap, inputRow);
   }
 
+  // Tapping send or a suggested reply while typing would move focus to the
+  // button and close the phone keyboard. The tap still clicks.
+  container.addEventListener("mousedown", (e) => {
+    const field = inputRow.querySelector("textarea");
+    if (
+      document.activeElement === field &&
+      e.target instanceof Element &&
+      e.target.closest("button")
+    ) {
+      e.preventDefault();
+    }
+  });
+
   // In side mode the panel lives inside a fixed, full-height wrapper pinned to the
   // chosen edge; otherwise it's mounted inline as before. `mountInto` is whatever
   // gets appended to the host element (and removed on destroy).
