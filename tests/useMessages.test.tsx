@@ -213,3 +213,49 @@ describe("useMessages — stop", () => {
     expect(client.isGenerating("other")).toBe(true);
   });
 });
+
+describe("useMessages: conversationId given on the first render", () => {
+  it("loads that conversation's transcript", async () => {
+    const client = new AgoClient({ baseUrl: "https://example.test" });
+    const stored: AgoMessage = {
+      id: "m1",
+      conversationId: "c1",
+      content: "Earlier answer",
+      role: "assistant",
+      status: "DONE",
+      createdAt: new Date(),
+    };
+    const getMessages = vi.spyOn(client, "getMessages").mockResolvedValue([stored]);
+    let snapshot: { messages: AgoMessage[]; conversationId?: string } = { messages: [] };
+    function Harness() {
+      const { messages, conversationId } = useMessages({ conversationId: "c1" });
+      snapshot = { messages, conversationId };
+      return <span>ok</span>;
+    }
+    await mount(client, Harness);
+
+    expect(getMessages).toHaveBeenCalledWith("c1");
+    expect(snapshot.messages.map((m) => m.content)).toEqual(["Earlier answer"]);
+    expect(snapshot.conversationId).toBe("c1");
+  });
+
+  it("does not reload a conversation it adopted from its own answer", async () => {
+    const client = new AgoClient({ baseUrl: "https://example.test" });
+    const getMessages = vi.spyOn(client, "getMessages").mockResolvedValue([]);
+    let setProp: (id: string) => void = () => {};
+    function Harness() {
+      const [id, setId] = React.useState<string | undefined>(undefined);
+      setProp = setId;
+      useMessages({ conversationId: id });
+      return <span>ok</span>;
+    }
+    await mount(client, Harness);
+
+    await act(async () => {
+      emit(client, "message:start", { conversationId: "c9", messageId: "m1" });
+    });
+    await act(async () => setProp("c9"));
+
+    expect(getMessages).not.toHaveBeenCalled();
+  });
+});

@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- React `useChat` / `useMessages`: a `conversationId` given on the first render was never loaded, so the transcript stayed empty (for example when a custom panel reopens the visitor's conversation after a page load). It now loads, and a conversation the hook adopted from its own answer is still not reloaded.
 - An agent's navigation on a multi-page site cut the turn: the page unloaded before the result was submitted, and the turn stayed paused forever. Calling `resumePendingClientFunctions` on the next page navigated again, in a loop.
 - `mountChatWidget`: a turn that paused on a client function and resumed lost the text written before the pause when it finished (the final message only carries the last stream's text).
 - `mountChatWidget`: an answer still running when the visitor followed a link now shows in full on the next page once it ends, instead of staying cut until the next reload. The text already on screen is kept meanwhile (the backend returns a running answer without its text).
