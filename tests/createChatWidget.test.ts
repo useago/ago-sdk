@@ -303,6 +303,39 @@ describe("mountChatWidget", () => {
     client.destroy();
   });
 
+  it("keeps focus in the field when a button is tapped while typing", async () => {
+    const client = new AgoClient({ baseUrl: "https://example.test" });
+    vi.spyOn(client, "sendMessage").mockImplementation(async () =>
+      makeAssistantMessage({ followUpReplies: ["Pricing"] }),
+    );
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const widget = mountChatWidget(root, { client });
+    await widget.sendMessage("hello");
+
+    const textarea = root.querySelector<HTMLTextAreaElement>("textarea")!;
+    const send = root.querySelector<HTMLButtonElement>(".ago-chat-input__send")!;
+    const reply = root.querySelector<HTMLButtonElement>(
+      ".ago-message__followup-btn",
+    )!;
+    const press = (el: HTMLElement): boolean =>
+      !el.dispatchEvent(
+        new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+      );
+
+    // Keyboard closed: the tap behaves normally (it must not open it either).
+    textarea.blur();
+    expect(press(reply)).toBe(false);
+    // Keyboard open: moving focus to the button would close it on a phone.
+    textarea.focus();
+    expect(press(send)).toBe(true);
+    expect(press(reply)).toBe(true);
+
+    widget.destroy();
+    root.remove();
+    client.destroy();
+  });
+
   it("hides a previous turn's suggested replies once the user sends again", async () => {
     const client = new AgoClient({ baseUrl: "https://example.test" });
     const sent: string[] = [];
@@ -709,10 +742,12 @@ describe("mountChatWidget", () => {
       client.destroy();
     });
 
-    it("pushes the sheet up (without resizing) when the keyboard opens", async () => {
+    it("fits the sheet to the visible viewport when the keyboard opens", async () => {
       stubMatchMedia({ mobile: true });
       // Stub a controllable visualViewport (jsdom has none). It starts at the full
-      // height, then shrinks and offsets as if the on-screen keyboard opened.
+      // height, then shrinks and offsets as if the on-screen keyboard opened. The
+      // layout viewport (innerHeight) keeps its height, as on iOS.
+      vi.stubGlobal("innerHeight", 800);
       const vvListeners = new Map<string, Set<() => void>>();
       const vv = {
         height: 800,
@@ -742,9 +777,9 @@ describe("mountChatWidget", () => {
       )!;
 
       widget.open!();
-      // The sheet captures the full height and sits flush at the top.
-      expect(container.style.getPropertyValue("--ago-vh")).toBe("800px");
+      // The sheet fills the screen.
       expect(container.style.top).toBe("0px");
+      expect(container.style.bottom).toBe("0px");
 
       // Keyboard opens: viewport shrinks (800 -> 500) and scrolls down (40). The
       // resize + scroll burst is coalesced into one rAF, so flush a frame.
@@ -753,10 +788,10 @@ describe("mountChatWidget", () => {
       fireVv("resize");
       fireVv("scroll");
       await new Promise((r) => requestAnimationFrame(r));
-      // Height is unchanged (no resize); the sheet is pushed up by the keyboard
-      // overlap: 40 + 500 - 800 = -260.
-      expect(container.style.getPropertyValue("--ago-vh")).toBe("800px");
-      expect(container.style.top).toBe("-260px");
+      // The sheet spans exactly the visible part, 40..540, so the first messages
+      // start under the bar and the input sits on the keyboard.
+      expect(container.style.top).toBe("40px");
+      expect(container.style.bottom).toBe("260px");
       expect(bar.style.top).toBe("40px");
 
       widget.close!();
@@ -765,6 +800,7 @@ describe("mountChatWidget", () => {
       vv.offsetTop = 10;
       fireVv("resize");
       expect(container.style.top).toBe("");
+      expect(container.style.bottom).toBe("");
 
       widget.destroy();
       root.remove();
@@ -2053,6 +2089,28 @@ describe("mountChatWidget", () => {
       expect(sendBtn.disabled).toBe(true);
       sendBtn.click();
       expect(stopSpy).not.toHaveBeenCalled();
+
+      widget.destroy();
+      root.remove();
+      client.destroy();
+    });
+
+    it("keeps the field typable while the agent answers, but does not send", () => {
+      const { client, root, widget } = mountAnswering();
+      const textarea = root.querySelector<HTMLTextAreaElement>("textarea")!;
+
+      // A focused field that gets disabled loses focus, which closes the
+      // on-screen keyboard after every message on a phone.
+      expect(textarea.disabled).toBe(false);
+      textarea.focus();
+      textarea.value = "next answer";
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+      expect(client.sendMessage).toHaveBeenCalledTimes(1);
+      expect(textarea.value).toBe("next answer");
+      expect(document.activeElement).toBe(textarea);
 
       widget.destroy();
       root.remove();

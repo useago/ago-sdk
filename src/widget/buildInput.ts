@@ -590,6 +590,11 @@ export function buildInput(args: BuildInputArgs): InputHandle {
     return { content, files: collected };
   };
 
+  // The classic field stays typable while the agent answers (only sending
+  // waits, see submit): disabling a focused field drops focus, which closes
+  // the phone keyboard after every message. The embed look closes it anyway.
+  const fieldLocked = (): boolean => dictating || (embed && answering);
+
   const submit = (): void => {
     if (answering || dictating || !textarea.value.trim()) return;
     const { content, files: collected } = getValueAndClear();
@@ -624,7 +629,7 @@ export function buildInput(args: BuildInputArgs): InputHandle {
     onBusy: (busy) => {
       const shouldFocus = dictating && !busy && !answering && form.contains(document.activeElement);
       dictating = busy;
-      textarea.disabled = answering || busy;
+      textarea.disabled = fieldLocked();
       if (embed) {
         leftCol.style.display = busy ? "none" : "";
         rightCol.style.display = busy ? "none" : "flex";
@@ -693,7 +698,7 @@ export function buildInput(args: BuildInputArgs): InputHandle {
       // refreshSendBtn reconcile the answering state with content presence.
       answering = disabled;
       speech?.setDisabled(disabled);
-      textarea.disabled = disabled || dictating;
+      textarea.disabled = fieldLocked();
       refreshSendBtn();
     },
     focus: () => textarea.focus(),

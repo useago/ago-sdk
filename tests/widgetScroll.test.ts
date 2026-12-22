@@ -132,6 +132,83 @@ describe.each(["inline", "bubble"] as const)("%s widget scrolling", (placement) 
     expect(chat.jumpVisible()).toBe(true);
   });
 
+  describe("animated jump to latest", () => {
+    /** A browser smooth scroll: record the target, let the test step it. */
+    function smooth(chat: ReturnType<typeof setup>) {
+      const calls: ScrollToOptions[] = [];
+      Object.defineProperty(chat.pane, "scrollTo", {
+        configurable: true,
+        value: (opts: ScrollToOptions) => { calls.push(opts); },
+      });
+      return calls;
+    }
+    function detach(chat: ReturnType<typeof setup>) {
+      void chat.widget.sendMessage("hello");
+      chat.chunk(1000);
+      return Promise.resolve().then(() => chat.scroll(500));
+    }
+
+    it("animates to the bottom and ignores its own scroll events", async () => {
+      const chat = setup({ placement });
+      const calls = smooth(chat);
+      await detach(chat);
+      expect(chat.jumpVisible()).toBe(true);
+
+      chat.jump.click();
+      expect(calls).toEqual([{ top: 1000, behavior: "smooth" }]);
+      expect(chat.jumpVisible()).toBe(false);
+      // Mid-animation: not at the bottom yet, but the button stays hidden.
+      chat.scroll(650);
+      expect(chat.jumpVisible()).toBe(false);
+      chat.scroll(800);
+      // Following resumed: new content keeps the pane at the bottom.
+      chat.chunk(1200);
+      expect(chat.pane.scrollTop).toBe(1000);
+      expect(chat.jumpVisible()).toBe(false);
+    });
+
+    it("jumps most of a long distance first, then animates the last screen", async () => {
+      const chat = setup({ placement });
+      const calls = smooth(chat);
+      void chat.widget.sendMessage("hello");
+      chat.chunk(3000);
+      await Promise.resolve();
+      chat.scroll(0);
+
+      chat.jump.click();
+      // 2800 to go (> 2 screens): land one screen above the end, then animate.
+      expect(chat.pane.scrollTop).toBe(2600);
+      expect(calls).toEqual([{ top: 3000, behavior: "smooth" }]);
+    });
+
+    it("stops following the animation when the reader scrolls during it", async () => {
+      const chat = setup({ placement });
+      smooth(chat);
+      await detach(chat);
+      chat.jump.click();
+      await Promise.resolve();
+      chat.pane.dispatchEvent(new Event("touchstart"));
+      chat.scroll(300);
+      expect(chat.jumpVisible()).toBe(true);
+    });
+
+    it("jumps instantly with reduced motion", async () => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query.includes("reduced-motion"),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      cleanups.push(() => vi.unstubAllGlobals());
+      const chat = setup({ placement });
+      const calls = smooth(chat);
+      await detach(chat);
+      chat.jump.click();
+      expect(calls).toEqual([]);
+      expect(chat.pane.scrollTop).toBe(800);
+    });
+  });
+
   it("preserves manual position across DOM replacement and completion, then jumps on send", async () => {
     const chat = setup({ placement, autoScroll: false });
     const pending = chat.widget.sendMessage("hello");

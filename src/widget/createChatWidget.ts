@@ -640,17 +640,44 @@ export function mountChatWidget(
       pointerEvents: "none",
     });
   }
+  // Set while the jump button's smooth scroll runs: its scroll events are ours,
+  // not the reader's. Ends at the bottom, on the reader's touch or wheel, or
+  // after a second in case the bottom is never reached.
+  let jumping = false;
+  let jumpTimer: ReturnType<typeof setTimeout> | undefined;
+  function endJump(): void {
+    jumping = false;
+    clearTimeout(jumpTimer);
+  }
   function jumpToLatest(): void {
     stickToBottom = true;
-    withoutScrollTracking(() => {
-      messagesEl.scrollTop = messagesEl.scrollHeight;
-    });
+    if (typeof messagesEl.scrollTo !== "function" || reduceMotionMQ?.matches) {
+      withoutScrollTracking(() => {
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      });
+      syncJumpBtn();
+      return;
+    }
+    const view = messagesEl.clientHeight;
+    const end = messagesEl.scrollHeight - view;
+    // Far away: land one screen above the end so the animation stays short.
+    if (end - messagesEl.scrollTop > 2 * view) {
+      withoutScrollTracking(() => {
+        messagesEl.scrollTop = end - view;
+      });
+    }
+    jumping = true;
+    clearTimeout(jumpTimer);
+    jumpTimer = setTimeout(endJump, 1000);
     syncJumpBtn();
+    messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: "smooth" });
   }
   jumpBtn.addEventListener("click", jumpToLatest);
+  messagesEl.addEventListener("touchstart", endJump, { passive: true });
+  messagesEl.addEventListener("wheel", endJump, { passive: true });
 
   function syncJumpBtn(): void {
-    const hide = autoScrollEnabled ? stickToBottom : atBottom();
+    const hide = jumping || (autoScrollEnabled ? stickToBottom : atBottom());
     if (isBubble) {
       jumpBtn.style.opacity = hide ? "0" : "1";
       jumpBtn.style.pointerEvents = hide ? "none" : "auto";
@@ -683,6 +710,10 @@ export function mountChatWidget(
 
   messagesEl.addEventListener("scroll", () => {
     if (suppressScrollTracking > 0) return;
+    if (jumping) {
+      if (!atBottom()) return;
+      endJump();
+    }
     stickToBottom = atBottom();
     syncJumpBtn();
   });
@@ -739,6 +770,19 @@ export function mountChatWidget(
   if (!isBubble) {
     container.append(...(header ? [header] : []), messagesWrap, inputRow);
   }
+
+  // Tapping send or a suggested reply while typing would move focus to the
+  // button and close the phone keyboard. The tap still clicks.
+  container.addEventListener("mousedown", (e) => {
+    const field = inputRow.querySelector("textarea");
+    if (
+      document.activeElement === field &&
+      e.target instanceof Element &&
+      e.target.closest("button")
+    ) {
+      e.preventDefault();
+    }
+  });
 
   // In side mode the panel lives inside a fixed, full-height wrapper pinned to the
   // chosen edge; otherwise it's mounted inline as before. `mountInto` is whatever
@@ -921,10 +965,6 @@ export function mountChatWidget(
   const vtName = inlineFullscreen ? `ago-vt-${++widgetSeq}` : "";
   const INLINE_BAR_H = 52;
   let inlineExpanded = false;
-  // Full sheet height (px) captured when it expands, before any keyboard opens.
-  // The sheet keeps this height the whole time it's up; the keyboard pushes it up
-  // rather than resizing it. 0 = not expanded.
-  let fullVh = 0;
   // Pending rAF handle for the coalesced viewport sync (see syncVh); 0 = none.
   let vhRaf = 0;
   let mobileBar: HTMLDivElement | undefined;
@@ -2856,13 +2896,11 @@ export function mountChatWidget(
         container.tabIndex = -1;
         container.style.paddingBottom = "env(safe-area-inset-bottom)";
         lockBackgroundScroll(lockOwner);
-        fullVh = viewportHeight();
         applyVh();
         addViewportListeners();
       } else {
         removeViewportListeners();
         resetVh();
-        fullVh = 0;
         container.removeAttribute("role");
         container.removeAttribute("aria-modal");
         container.removeAttribute("aria-label");
@@ -2897,7 +2935,7 @@ export function mountChatWidget(
         bottom: "0",
         width: "100dvw",
         maxWidth: "100vw",
-        height: "var(--ago-vh, 100dvh)",
+        height: "auto", // top + bottom size it (written by applyVh)
         borderRadius: "0",
         paddingTop: "env(safe-area-inset-top, 0px)",
         paddingBottom: "env(safe-area-inset-bottom, 0px)",
@@ -3049,46 +3087,23 @@ export function mountChatWidget(
   function viewportHeight(): number {
     return window.visualViewport?.height ?? window.innerHeight;
   }
-  // Keep the expanded sheet's bottom (the input) above the on-screen keyboard
-  // *without resizing the sheet*. Resizing the height as the keyboard slides means
-  // two properties (height + top) change across separate viewport events that
-  // don't share a frame, so for one frame the sheet is mis-sized and its content
-  // flashes off-screen. Instead the sheet keeps its full captured height and we
-  // only shift it up by the keyboard overlap via a negative `top`. `top` (unlike
-  // `transform`) doesn't make the sheet a containing block, so the fixed top bar
-  // stays put. One property, read from one snapshot, so there's no flashing frame.
-  //
-  // The side panel needs the same protection but a DIFFERENT write. Its
-  // positioned element is `wrapper` (`position: fixed; top: 0; bottom: 0`);
-  // `container` is a plain static flex child of it, so writing `top` on
-  // `container` (the inline path's move) has no effect at all there. The side
-  // panel instead raises the wrapper's `bottom` by the keyboard overlap, which
-  // shrinks it clear of the keyboard, and sets `top` to the visible-viewport
-  // offset so it stays put when the page scrolls under it. Two writes rather
-  // than the inline path's one, but both come from the same snapshot in the
-  // same synchronous block, so they still land in a single repaint and the
-  // flashing-frame problem the coalescing exists to prevent does not return.
+  // Fit the full-screen sheet (inline: `container`; side/bubble panel: its
+  // fixed `wrapper`) to the visible viewport, so the keyboard never covers the
+  // input and never pushes the first messages off screen. The iOS keyboard
+  // shrinks only the visual viewport and scrolls it (offsetTop > 0); the layout
+  // viewport keeps its height, so `bottom: 0` alone would sit under the keyboard.
+  // top and bottom come from one snapshot (see syncVh), so they land together.
   function applyVh(): void {
+    const sheet = isFixedPanel ? wrapper : container;
+    if (!sheet) return;
     const vv = window.visualViewport;
     const top = vv?.offsetTop ?? 0;
-    const h = vv?.height ?? fullVh;
-    if (isFixedPanel) {
-      if (!wrapper) return;
-      // Layout viewport height: unchanged by the iOS keyboard, which is exactly
-      // why `bottom: 0` ends up underneath it and has to be corrected here.
-      const layoutH = window.innerHeight || fullVh;
-      const overlap = Math.max(0, layoutH - (top + h));
-      wrapper.style.bottom = `${overlap}px`;
-      wrapper.style.top = `${top}px`;
-      return;
-    }
-    // How far the keyboard covers the bottom of the full-height sheet. Clamped to
-    // <= 0 so a keyboardless viewport leaves the sheet flush at the top.
-    const shift = Math.min(0, top + h - fullVh);
-    container.style.top = `${shift}px`;
-    // The bar tracks the visible-viewport top so it stays on screen if the page
-    // itself scrolls under the sheet (offsetTop > 0).
+    const h = vv?.height ?? window.innerHeight;
+    sheet.style.top = `${top}px`;
+    sheet.style.bottom = `${Math.max(0, window.innerHeight - (top + h))}px`;
     if (mobileBar) mobileBar.style.top = `${top}px`;
+    // The list may just have got shorter: keep the latest message in view.
+    autoScroll();
   }
   /** Undo `applyVh`'s side-panel writes so a desktop panel keeps its CSS geometry. */
   function resetVh(): void {
@@ -3236,11 +3251,9 @@ export function mountChatWidget(
       }
       css(container, {
         position: "fixed",
-        top: "0",
         left: "0",
         right: "0",
-        bottom: "0",
-        height: "var(--ago-vh, 100dvh)",
+        height: "auto", // top + bottom size it (written by applyVh)
         zIndex: "2147483000",
         border: "none",
         borderRadius: "0",
@@ -3308,10 +3321,6 @@ export function mountChatWidget(
     });
     inlineSpacer.className = "ago-chat-widget-spacer";
     inlineSpacer.setAttribute("aria-hidden", "true");
-    // Lock in the full sheet height now, before the keyboard can shrink the
-    // viewport, so the keyboard only shifts the sheet up (never resizes it).
-    fullVh = viewportHeight();
-    container.style.setProperty("--ago-vh", `${fullVh}px`);
     applyVh(); // geometry set synchronously before the transition snapshots
     addViewportListeners();
     // Taken here, synchronously, rather than inside applyInlineState: that
@@ -3339,11 +3348,6 @@ export function mountChatWidget(
     // Blur so dismissing doesn't immediately re-trigger the focus expand.
     container.querySelector<HTMLTextAreaElement>("textarea")?.blur();
     const done = runInlineTransition(() => applyInlineState(false));
-    void done.then(() => {
-      if (destroyed) return;
-      container.style.removeProperty("--ago-vh");
-    });
-    fullVh = 0;
     onClose?.();
     return done;
   }
