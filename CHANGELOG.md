@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.22.1] - 2026-12-22
+
 ### Changed
 
 - **Widget on phones** (inline and side placements): the keyboard stays open after a message is sent, from the keyboard, the send button or a suggested reply. The field stays typable while the agent answers; only sending waits for the answer. The bubble placement keeps its behavior.
