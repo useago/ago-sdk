@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.22.2] - 2026-12-28
+
+### Fixed
+
+- **Package contents:** 1.22.1 was published with an outdated build, so none of its changes reached npm. 1.22.2 ships them, built from the same source. It also drops an undocumented `say()` method that the outdated build exposed on the widget.
+
 ## [1.22.1] - 2026-12-22
 
 ### Changed
