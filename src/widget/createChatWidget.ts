@@ -331,8 +331,7 @@ export function mountChatWidget(
 
   // Mobile full-screen is automatic: on small viewports the panel fills the
   // screen with no opt-in. All viewport/transition APIs below are feature-detected
-  // so the behavior is inert (and test-safe) where they are missing: jsdom and
-  // older browsers have no matchMedia / visualViewport / startViewTransition.
+  // so the behavior is inert where they are missing.
   const mobileBreakpoint =
     options.mobile?.breakpoint ?? (isBubble ? 450 : 768);
   const mobileTrigger = options.mobile?.trigger ?? "tap";
