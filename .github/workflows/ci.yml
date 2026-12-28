@@ -75,7 +75,8 @@ jobs:
           node --input-type=module -e "
             import { AgoClient } from '@useago/sdk';
             const c = new AgoClient({ baseUrl: 'https://smoke.invalid' });
-            if (!c) throw new Error('ESM instantiation failed');
+            if (typeof c.portal?.getKnowledgeHome !== 'function' || typeof c.getUnreadCount !== 'function')
+              throw new Error('Missing portal API in the ESM package');
             try { new AgoClient({}); throw new Error('validation did not throw'); }
             catch (e) { if (e.code !== 'config_missing_base_url') throw e; }
             console.log('ESM OK');
@@ -85,6 +86,7 @@ jobs:
           node -e "
             const { AgoClient } = require('@useago/sdk');
             const c = new AgoClient({ baseUrl: 'https://smoke.invalid' });
-            if (!c) throw new Error('CJS instantiation failed');
+            if (typeof c.portal?.getKnowledgeHome !== 'function' || typeof c.getUnreadCount !== 'function')
+              throw new Error('Missing portal API in the CJS package');
             console.log('CJS OK');
           "

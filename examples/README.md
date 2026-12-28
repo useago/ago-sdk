@@ -28,11 +28,12 @@ and set `agent` to your own slug to chat with your agents.
 
 ## How they depend on the SDK
 
-Unless marked as using the local build, examples use the **published package** and each one
-runs the same way an external user would:
+The npm examples that use the **published package** skip 1.22.1. Its npm
+tarball is missing `client.portal` and `getUnreadCount()`. The range accepts
+1.22.0 and later 1.x releases starting at 1.22.2.
 
 ```json
-"@useago/sdk": "^1.0.5"
+"@useago/sdk": "1.22.0 || ^1.22.2"
 ```
 
 ```bash

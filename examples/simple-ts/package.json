@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@useago/sdk": "^1.0.6"
+    "@useago/sdk": "1.22.0 || ^1.22.2"
   },
   "devDependencies": {
     "typescript": "^5.3.3",
