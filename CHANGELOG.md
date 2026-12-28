@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.22.2] - 2026-12-28
+
+### Fixed
+
+- **Widget on phones:** the 1.22.1 keyboard and scrolling fixes were missing from the published package.
+
 ## [1.22.1] - 2026-12-22
 
 ### Changed
