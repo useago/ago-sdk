@@ -5,8 +5,13 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    # ESLint and declaration generation need the TypeScript 6 JS API.
+    # The typecheck script tracks TypeScript 7 separately as @typescript/native.
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
-      # Keep major upgrades such as TypeScript separate from routine updates.
+      # Keep major upgrades separate from routine updates.
       dev-dependencies:
         dependency-type: "development"
         update-types: ["minor", "patch"]

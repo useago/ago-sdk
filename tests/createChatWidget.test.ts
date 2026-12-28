@@ -569,7 +569,7 @@ describe("mountChatWidget", () => {
       expect(wrapper.style.transform).toBe("translateX(100%)");
 
       widget.open!();
-      expect(wrapper.style.transform).toBe("translateX(0)");
+      expect(wrapper.style.transform).toBe("translateX(0px)");
       expect(wrapper.getAttribute("aria-hidden")).toBe("false");
       expect(launcher.style.display).toBe("none");
 
@@ -597,7 +597,7 @@ describe("mountChatWidget", () => {
         ".ago-chat-widget-panel",
       )!;
 
-      expect(wrapper.style.transform).toBe("translateX(0)");
+      expect(wrapper.style.transform).toBe("translateX(0px)");
       expect(root.querySelector(".ago-chat-widget-launcher")).toBeNull();
 
       widget.destroy();
@@ -605,7 +605,8 @@ describe("mountChatWidget", () => {
       client.destroy();
     });
 
-    it("inline placement (default) exposes no open/close controls", () => {
+    it("inline placement exposes no open/close controls without matchMedia", () => {
+      vi.stubGlobal("matchMedia", undefined);
       const client = new AgoClient({ baseUrl: "https://example.test" });
       const root = document.createElement("div");
       document.body.appendChild(root);
@@ -623,7 +624,7 @@ describe("mountChatWidget", () => {
   });
 
   describe("mobile fullscreen", () => {
-    // jsdom has no matchMedia; stub it with a controllable `matches`. The
+    // Stub matchMedia with a controllable `matches`. The
     // prefers-reduced-motion query always reports false. (startViewTransition is
     // also absent, so the morph exercises the instant-swap fallback path.)
     function stubMatchMedia(state: { mobile: boolean }) {
