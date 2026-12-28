@@ -19,8 +19,8 @@ export function Voice({
   const [muted, mute] = useState(false);
   const mutedRef = useRef(false);
   const [caption, say] = useState("");
-  const stream = useRef<MediaStream>();
-  const thread = useRef<string>();
+  const stream = useRef<MediaStream | undefined>(undefined);
+  const thread = useRef<string | undefined>(undefined);
   function setMuted(value: boolean) {
     mutedRef.current = value;
     stream.current

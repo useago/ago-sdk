@@ -450,7 +450,10 @@ export class AgoClient {
    */
   readonly remoteAssist: RemoteAssistController;
 
-  constructor(config: AgoConfig) {
+  /** @internal React starts browser integrations only after the render commits. */
+  constructor(config: AgoConfig, mode: "deferred");
+  constructor(config: AgoConfig);
+  constructor(config: AgoConfig, mode?: "deferred") {
     validateConfig(config, "AgoClient");
     this.config = config;
     this.activityLedger = new ActivityLedger(config.maxActivityEntries);
@@ -460,7 +463,6 @@ export class AgoClient {
     });
     this.contextRegistry = new ClientContextRegistry();
     this.eventEmitter = new EventEmitter();
-    this.registerActivityContext();
 
     this.functionRegistry.onChange(() => {
       this.eventEmitter.emit(
@@ -468,22 +470,6 @@ export class AgoClient {
         this.functionRegistry.getSchemas(),
       );
     });
-
-    if (config.debug) {
-      logger.enable();
-    }
-
-    if (config.errorWatcher) {
-      this.enableErrorWatcher(
-        config.errorWatcher === true ? undefined : config.errorWatcher,
-      );
-    }
-
-    if (config.proactive) {
-      createAgoProactive(this, config.proactive);
-    }
-
-    this.attachWebMCPBridge();
 
     this.remoteAssist = new RemoteAssistController(
       {
@@ -545,11 +531,7 @@ export class AgoClient {
       config.remoteAssist,
     );
     this.live = this.createLiveConversation();
-    // A prerendered page must not pick up a remote-assistance session: the
-    // visitor is not looking at it yet.
-    this.cancelActivationStart = onActivated(() => this.remoteAssist.start());
-
-    logger.log("AgoClient initialized");
+    if (mode !== "deferred") this.startIntegrations();
   }
 
   private createLiveConversation(): LiveConversation {
@@ -3341,7 +3323,7 @@ export class AgoClient {
     });
   }
 
-  // Re-registered from reviveAfterDestroy (destroy clears the context registry,
+  // Re-registered on restart (destroy clears the context registry,
   // but the ledger itself survives on the instance).
   private registerActivityContext(): void {
     this.contextRegistry.addDynamicProvider(ACTIVITY_CONTEXT_KEY, () => {
@@ -3580,16 +3562,13 @@ export class AgoClient {
     logger.log("AgoClient destroyed");
   }
 
-  /**
-   * @internal Re-attach constructor-owned attachments after a {@link destroy}.
-   *
-   * React StrictMode's simulated unmount runs `useAgo`'s cleanup — which
-   * destroys the memoized client — then remounts with the SAME instance.
-   * Hooks re-register their functions, listeners and context on their own in
-   * their re-run effects; the constructor-owned attachments (the proactive
-   * controller, the WebMCP bridge) must be revived explicitly.
-   */
+  /** @internal Attach a deferred React client on mount and after StrictMode cleanup. */
   reviveAfterDestroy(): void {
+    this.startIntegrations();
+  }
+
+  private startIntegrations(): void {
+    if (this.config.debug) logger.enable();
     this.registerActivityContext();
     if (this.config.errorWatcher && !this.errorWatcher) {
       this.enableErrorWatcher(
@@ -3610,6 +3589,8 @@ export class AgoClient {
       this.activeSetByApp = active.setByApp;
       this.applyActive(active.id);
     }
+    // A prerendered page must not pick up a remote-assistance session.
     this.cancelActivationStart = onActivated(() => this.remoteAssist.start());
+    logger.log("AgoClient initialized");
   }
 }

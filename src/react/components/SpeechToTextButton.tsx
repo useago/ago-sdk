@@ -28,7 +28,7 @@ export function SpeechToTextButton(props: SpeechToTextButtonProps) {
   const client = props.client ?? contextClient;
   const text = useUiCatalog(client);
   const host = useRef<HTMLDivElement>(null);
-  const control = useRef<ReturnType<typeof createSpeechToText>>();
+  const control = useRef<ReturnType<typeof createSpeechToText> | undefined>(undefined);
   const callbacks = useRef(props);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

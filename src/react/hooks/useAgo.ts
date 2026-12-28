@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AgoClient } from "../../client/AgoClient";
 import type { AgoConfig } from "../../client/types";
 
@@ -26,47 +26,25 @@ export function useAgo(
   config: UseAgoOptions | null
 ): { client: AgoClient | null; isReady: boolean } {
   const [isReady, setIsReady] = useState(false);
-  const clientRef = useRef<AgoClient | null>(null);
-
-  // Create client on mount
-  const client = useMemo(() => {
-    if (clientRef.current) {
-      clientRef.current.destroy();
-      clientRef.current = null;
-    }
-    if (!config) {
-      return null;
-    }
-    const newClient = new AgoClient(config);
-    clientRef.current = newClient;
-    return newClient;
-    // Only baseUrl/widgetId recreate the client; every other key flows through
-    // updateConfig below. Including `config` itself would recreate on each render.
+  // StrictMode can discard a render. Only the committed client may install
+  // listeners, watch errors or start remote assistance.
+  const client = useMemo(
+    () => config && new AgoClient(config, "deferred"),
+    // Only baseUrl/widgetId recreate the client. Other props update it below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config?.baseUrl, config?.widgetId]);
+    [config?.baseUrl, config?.widgetId]
+  );
 
   useEffect(() => {
-    if (client && clientRef.current === null) {
-      // A previous cleanup destroyed the memoized client and this effect is
-      // re-running with the SAME instance — React StrictMode's simulated
-      // unmount/remount. Hooks re-register their own functions/listeners/
-      // context in their re-run effects; revive the constructor-owned
-      // attachments (the proactive controller, the WebMCP bridge).
-      clientRef.current = client;
-      client.reviveAfterDestroy();
-    }
+    client?.reviveAfterDestroy();
     setIsReady(true);
-
-    return () => {
-      clientRef.current?.destroy();
-      clientRef.current = null;
-    };
+    return () => client?.destroy();
   }, [client]);
 
   // Update config when it changes (except for the keys that recreate the client)
   useEffect(() => {
-    if (clientRef.current && config) {
-      clientRef.current.updateConfig({
+    if (client && config) {
+      client.updateConfig({
         agent: config.agent,
         defaultAgentId: config.defaultAgentId,
         permission: config.permission,
@@ -81,6 +59,7 @@ export function useAgo(
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    client,
     config?.agent,
     config?.defaultAgentId,
     config?.permission,
